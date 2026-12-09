@@ -5,6 +5,10 @@ based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+
+- `rary-export.el` (prototype): `(rary-export-frames DIR &optional SCALE)` writes the board and each frame (node of kind `frame`) to a PNG and an SVG file in DIR, and the board to `board.html`, one file with the inline SVG, pan and zoom by the wheel and a drag, and a list of the frames to jump to. `(rary-export-box FILE FORMAT BOX &optional SCALE)` writes one world box. The export leaves out the UI (background pattern, selection, minimap, toolbar, panel). It works in batch Emacs. Module: `(rary-core-export BOARD PATH FORMAT X Y W H SCALE)`; cairo-rs gets the `svg` feature.
+
 ## [0.3.1] - 2026-12-09
 
 ### Fixed

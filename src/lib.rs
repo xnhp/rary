@@ -758,6 +758,23 @@ fn render(board: i64, canvas: Value<'_>, width: i64, height: i64, view_x: Value<
     draw(board, canvas, width, height, view_x, view_y, zoom, false)
 }
 
+/// Write the world box X, Y, W, H of BOARD to the file PATH without the UI, in FORMAT
+/// "png" (SCALE pixels per world unit) or "svg" (one unit per world unit). Return the size
+/// of the image as (WIDTH . HEIGHT).
+#[defun]
+#[allow(clippy::too_many_arguments)]
+fn export<'e>(env: &'e Env, board: i64, path: String, format: String, x: Value<'e>, y: Value<'e>, w: Value<'e>, h: Value<'e>, scale: Value<'e>) -> Result<Value<'e>> {
+    let format = match format.as_str() {
+        "png" => render::Export::Png,
+        "svg" => render::Export::Svg,
+        f => return Err(Error::msg(format!("Unknown export format {f}, need png or svg"))),
+    };
+    let rect = [num(x)?, num(y)?, num(w)?, num(h)?];
+    let scale = num(scale)?;
+    let (pw, ph) = with_board(board, |s| s.export(std::path::Path::new(&path), format, rect, scale).map_err(Error::msg))?;
+    env.cons(pw as i64, ph as i64)
+}
+
 /// Draw into CANVAS only the parts of BOARD that changed since the last draw into CANVAS.
 /// Return the draw time in milliseconds.
 #[defun]

@@ -385,6 +385,13 @@ pub struct View {
     pub zoom: f64,
 }
 
+/// The file format of `Scene::export`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Export {
+    Png,
+    Svg,
+}
+
 /// The cached text of a node, laid out in world units.
 struct Text {
     title: pango::Layout,
@@ -599,6 +606,8 @@ pub struct Scene {
     pub dirty: Option<Vec<[i32; 4]>>,
     /// The pixels that a partial frame draws into, the size of the canvas.
     scratch: Option<ImageSurface>,
+    /// True while `export` draws: no background pattern, no selection, no UI, edges as strokes.
+    clean: bool,
 }
 
 const PAD: f64 = 10.0;
@@ -1420,7 +1429,9 @@ fn dash_style(k: EdgeKind) -> u8 {
 /// Strokes the edges of G (one selection state and one dash style) in COLOR with opacity
 /// ALPHA, then fills their arrow heads. PX is world units per logical pixel. TIME is the board clock.
 /// Solid edges go through MASK (see stroke.rs): Cairo strokes many long edges much slower.
-fn edge_group(cr: &Context, mask: &mut Mask, g: &[&Visible], color: u32, alpha: f64, px: f64, time: f64) -> Result<(), cairo::Error> {
+/// VECTOR: solid edges are Cairo strokes too, not the pixel mask (an export to SVG).
+#[allow(clippy::too_many_arguments)]
+fn edge_group(cr: &Context, mask: &mut Mask, g: &[&Visible], color: u32, alpha: f64, px: f64, time: f64, vector: bool) -> Result<(), cairo::Error> {
     let sel = g[0].sel;
     // The effects of the first edge: a group of more than one edge has the default effects.
     let fx = g[0].fx;
@@ -1434,7 +1445,7 @@ fn edge_group(cr: &Context, mask: &mut Mask, g: &[&Visible], color: u32, alpha: 
     let part = |v: &Visible| if len < 1.0 { v.p.part(len) } else { v.p };
     let head_alpha = if len < 1.0 { ((len - 0.7) / 0.3).clamp(0.0, 1.0) } else { 1.0 };
     let cut = head_alpha >= 1.0;
-    if dash_style(g[0].e.kind) == 0 {
+    if dash_style(g[0].e.kind) == 0 && !vector {
         // The same curves as `add_curve`, in pixels.
         let m = cr.matrix();
         for v in g {
@@ -1554,6 +1565,7 @@ impl Default for Scene {
             show_dirty: false,
             dirty: None,
             scratch: None,
+            clean: false,
         }
     }
 }
@@ -2696,6 +2708,59 @@ impl Scene {
         Ok(())
     }
 
+    /// Writes the world box [X Y W H] of the board to PATH, without the UI (background
+    /// pattern, selection, hover, overlays, popover, action bar, HUD, title, minimap,
+    /// toolbar, panel, toast, guide). A PNG has SCALE pixels per world unit; an SVG has
+    /// one unit per world unit and draws the edges and text as vectors (the glyphs as
+    /// paths, the card shadows as embedded images). Returns the size in pixels or units.
+    pub fn export(&mut self, path: &Path, format: Export, [x, y, w, h]: [f64; 4], scale: f64) -> Result<(i32, i32), String> {
+        if !(w > 0.0 && h > 0.0 && scale.is_finite() && scale > 0.0) {
+            return Err(format!("Bad export box {w}x{h} or scale {scale}"));
+        }
+        let scale = if format == Export::Svg { 1.0 } else { scale };
+        let (pw, ph) = ((w * scale).ceil() as i32, (h * scale).ceil() as i32);
+        if pw > 32767 || ph > 32767 {
+            return Err(format!("Export of {pw}x{ph} pixels is too large, choose a smaller scale"));
+        }
+        // The state that the UI and the screen set: put back after the export.
+        let selected = (std::mem::take(&mut self.selected_nodes), std::mem::take(&mut self.selected_edges));
+        let (pixel_scale, pulse, zoom) = (self.pixel_scale, self.flow_pulse, self.zoom);
+        let (mask, focus) = (self.mask.take(), self.focus.take());
+        self.pixel_scale = scale;
+        self.flow_pulse = false;
+        self.clean = true;
+        self.cull = None;
+        let view = View { x, y, zoom: scale };
+        let result = (|| -> Result<(), String> {
+            let err = |e: cairo::Error| e.to_string();
+            match format {
+                Export::Png => {
+                    let img = ImageSurface::create(Format::ARgb32, pw, ph).map_err(err)?;
+                    self.draw(&Context::new(&img).map_err(err)?, pw as f64, ph as f64, view).map_err(err)?;
+                    let mut f = std::fs::File::create(path).map_err(|e| e.to_string())?;
+                    img.write_to_png(&mut f).map_err(|e| e.to_string())
+                }
+                Export::Svg => {
+                    let mut svg = cairo::SvgSurface::new(pw as f64, ph as f64, Some(path)).map_err(err)?;
+                    svg.set_document_unit(cairo::SvgUnit::User);
+                    self.draw(&Context::new(&svg).map_err(err)?, pw as f64, ph as f64, view).map_err(err)?;
+                    svg.finish();
+                    match svg.status() {
+                        Ok(()) => Ok(()),
+                        Err(e) => Err(e.to_string()),
+                    }
+                }
+            }
+        })();
+        (self.selected_nodes, self.selected_edges) = selected;
+        (self.pixel_scale, self.flow_pulse, self.zoom) = (pixel_scale, pulse, zoom);
+        (self.mask, self.focus) = (mask, focus);
+        self.clean = false;
+        // The next frame on screen is a full frame.
+        self.last = None;
+        result.map(|()| (pw, ph))
+    }
+
     fn draw(&mut self, cr: &Context, width: f64, height: f64, view: View) -> Result<(), cairo::Error> {
         let z = view.zoom;
         self.zoom = z;
@@ -2712,11 +2777,13 @@ impl Scene {
         cr.save()?;
         self.clip_to_region(cr);
         // The strips of the grid pattern cover the whole canvas.
-        if !(self.backdrop.is_empty() && self.pattern == Pattern::Grid) {
+        if self.clean || !(self.backdrop.is_empty() && self.pattern == Pattern::Grid) {
             rgb(cr, t.background);
             cr.paint()?;
         }
-        if self.backdrop.is_empty() {
+        if self.clean && self.backdrop.is_empty() {
+            // An export has no background pattern.
+        } else if self.backdrop.is_empty() {
             self.grid(cr, width, height, view)?;
         } else {
             self.draw_backdrop(cr, width, height, view)?;
@@ -2827,7 +2894,7 @@ impl Scene {
                         if !g.is_empty() && style == 2 && self.flow_pulse {
                             route::pulse_group(cr, &mut mask, &g, color(g[0]), pulse(g[0]), 1.0, px, self.time)?;
                         } else if !g.is_empty() {
-                            edge_group(cr, &mut mask, &g, color(g[0]), 1.0, px, self.time)?;
+                            edge_group(cr, &mut mask, &g, color(g[0]), 1.0, px, self.time, self.clean)?;
                         }
                     }
                 }
@@ -2837,7 +2904,7 @@ impl Scene {
             if self.flow_pulse && dash_style(v.e.kind) == 2 {
                 route::pulse_group(cr, &mut mask, &[v], color(v), pulse(v), v.alpha, px, self.time)?;
             } else {
-                edge_group(cr, &mut mask, &[v], color(v), v.alpha, px, self.time)?;
+                edge_group(cr, &mut mask, &[v], color(v), v.alpha, px, self.time, self.clean)?;
             }
         }
         self.mask = Some(mask);
@@ -3281,6 +3348,9 @@ impl Scene {
         }
 
         self.draw_decor(cr, true, world, view, width, height)?;
+        if self.clean {
+            return Ok(());
+        }
         if let Some([x, y, w, h]) = self.overlay_rect {
             cr.rectangle(x, y, w, h);
             rgba(cr, t.selection, 0.08);
@@ -3348,6 +3418,30 @@ mod tests {
         let mut px = vec![0u32; (w * h) as usize];
         unsafe { s.render(px.as_mut_ptr(), w, h, view) }.unwrap();
         px
+    }
+
+    #[test]
+    fn export_writes_the_box_without_the_selection() {
+        let dir = std::env::temp_dir().join(format!("rary-export-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut s = Scene::default();
+        s.set_nodes(vec![node("a", 0.0, 0.0), node("b", 200.0, 0.0)]).unwrap();
+        s.set_edges(vec![edge("ab", "a", "b")]);
+        s.set_selection(["a".to_string()].into(), HashSet::new());
+        s.set_minimap(true);
+        let png = dir.join("b.png");
+        assert_eq!(s.export(&png, Export::Png, [-10.0, -10.0, 320.0, 70.0], 2.0), Ok((640, 140)));
+        let img = ImageSurface::create_from_png(&mut std::fs::File::open(&png).unwrap()).unwrap();
+        assert_eq!((img.width(), img.height()), (640, 140));
+        // An SVG has one unit per world unit, whatever the scale, and the edge is a path.
+        let svg = dir.join("b.svg");
+        assert_eq!(s.export(&svg, Export::Svg, [-10.0, -10.0, 320.0, 70.0], 2.0), Ok((320, 70)));
+        let text = std::fs::read_to_string(&svg).unwrap();
+        assert!(text.contains("width=\"320\" height=\"70\""), "{}", &text[..200]);
+        // The export puts the selection back and does not keep its look.
+        assert!(s.selected_nodes.contains("a") && !s.clean && s.minimap);
+        assert!(s.export(&png, Export::Png, [0.0, 0.0, 0.0, 10.0], 1.0).is_err());
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

@@ -993,6 +993,22 @@ Look (all colors come from the theme, so light and dark themes both work):
 - The text uses slight hinting, hinted metrics and gray antialiasing. The
   layout of a text does not depend on the zoom: the draw scales it.
 
+### Export
+
+`(rary-core-export BOARD PATH FORMAT X Y W H SCALE)`
+
+- Writes the world box X, Y, W, H of BOARD to the file PATH, FORMAT
+  `"png"` or `"svg"`, and returns the image size `(WIDTH . HEIGHT)`.
+- A PNG has SCALE pixels per world unit, and the pixel sizes (lines, heads)
+  scale with it, as on a screen with that scale factor. An SVG has one unit
+  per world unit; SCALE does not change it. Its text is glyph paths, its
+  edges are strokes, and the card shadows are embedded images.
+- The export draws the theme, the backdrop, the decor, the edges and the
+  nodes, but no background pattern, selection, focus, overlay, link
+  preview, popover, action bar, HUD, board title, minimap, toolbar, veil,
+  panel, toast or guide. Flow edges show their dashes. The next
+  `rary-core-render` is a full draw.
+
 ### Partial redraw
 
 `(rary-core-render-partial BOARD CANVAS WIDTH HEIGHT VIEW-X VIEW-Y ZOOM)`

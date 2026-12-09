@@ -82,6 +82,80 @@ style tag in it does not end the element."
       (kill-buffer buf)
       (delete-directory dir t))))
 
+(ert-deftest rary-export-html-head-goes-into-the-head ()
+  "The HTML of `rary-export-html-head', a string or a function called in
+the board buffer, ends the head, after the style."
+  (let ((buf (rary-board-create "*rary-export-test*"))
+        (dir (make-temp-file "rary-export" t)))
+    (unwind-protect
+        (with-current-buffer buf
+          (rary-add-node :id "a" :x 0 :y 0 :w 100 :h 50 :title "A")
+          (let ((rary-export-html-style "#side { color: red; }")
+                (rary-export-html-head (lambda () (format "<script>/* %s */</script>\n" (buffer-name)))))
+            (rary-export-frames dir 1))
+          (with-temp-buffer
+            (insert-file-contents (expand-file-name "board.html" dir))
+            (should (search-forward (concat "#side { color: red; }\n</style>\n"
+                                            "<script>/* *rary-export-test* */</script>\n</head>")
+                                    nil t))))
+      (kill-buffer buf)
+      (delete-directory dir t))))
+
+(ert-deftest rary-export-html-themes-hold-an-svg-per-theme ()
+  "With `rary-export-html-themes', board.html holds the board once per
+theme, drawn in it, the ids of each starting with its name and all but
+the first hidden, and the page script can switch them.  board.svg and
+the board itself keep the board's theme."
+  (let ((buf (rary-board-create "*rary-export-test*"))
+        (dir (make-temp-file "rary-export" t))
+        (light (rary-theme-from-colors "#fafafa" "#202020" "#808080" "#c0d0e0" "Sans 10"))
+        (dark (rary-theme-from-colors "#101010" "#e0e0e0" "#808080" "#304050" "Sans 10")))
+    (unwind-protect
+        (with-current-buffer buf
+          (let ((a (rary-add-node :id "a" :x 0 :y 0 :w 100 :h 50 :title "A"))
+                (b (rary-add-node :id "b" :x 200 :y 0 :w 100 :h 50 :title "B")))
+            (rary-add-edge a b :label "to b"))
+          (rary-export-frames dir 1)
+          (let ((plain (with-temp-buffer
+                         (insert-file-contents (expand-file-name "board.svg" dir))
+                         (buffer-string))))
+            (let ((rary-export-html-themes `(("paper" . ,light) ("night" . ,(lambda () dark)))))
+              (rary-export-frames dir 1))
+            (should (equal (with-temp-buffer
+                             (insert-file-contents (expand-file-name "board.svg" dir))
+                             (buffer-string))
+                           plain))
+            ;; The board is back in its theme: a new export draws as before.
+            (let ((again (expand-file-name "again.svg" dir)))
+              (rary-export-box again 'svg (rary-export--box (rary-nodes)))
+              (should (equal (with-temp-buffer (insert-file-contents again) (buffer-string)) plain))))
+          (with-temp-buffer
+            (insert-file-contents (expand-file-name "board.html" dir))
+            (let ((html (buffer-string)))
+              (should (string-match-p "body { display: flex; background: #fafafa; }" html))
+              (should (string-match-p (concat "<svg id=\"board-paper\" class=\"rary-board\" data-theme=\"paper\""
+                                              " data-background=\"#fafafa\" ")
+                                      html))
+              (should (string-match-p (concat "<svg id=\"board-night\" class=\"rary-board\" data-theme=\"night\""
+                                              " data-background=\"#101010\" hidden ")
+                                      html))
+              (should (= 2 (1- (length (split-string html "<svg ")))))
+              ;; Every id is a theme's, and each reference points into the same theme.
+              (let ((start (string-search "<svg " html))
+                    (end (string-search "</div>\n<script>" html)))
+                (while (and (string-match "[[:space:]]id=\"\\([^\"]+\\)\"" html start)
+                            (< (match-beginning 0) end))
+                  (should (string-match-p "\\`\\(board-\\)?\\(paper\\|night\\)\\(-\\|\\'\\)" (match-string 1 html)))
+                  (setq start (match-end 0))))
+              (should (string-match-p "href=\"#paper-" html))
+              (should (string-match-p "href=\"#night-" html))
+              (should-not (string-match-p "href=\"#[^pn]\\|url(#[^pn]" html))
+              (should (string-match-p "setTheme: function (name)" html))))
+          (let ((rary-export-html-themes '(("no good" . [0 0 0 0 0 0 0 "Sans 10"]))))
+            (should-error (rary-export-frames dir 1) :type 'user-error)))
+      (kill-buffer buf)
+      (delete-directory dir t))))
+
 (ert-deftest rary-theme-from-colors-derives-the-vector ()
   "The theme vector keeps the four colors given and moves the fill away
 from the background, lighter on a dark one and darker on a light one."

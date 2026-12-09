@@ -14,8 +14,11 @@
 ;;   board to a single HTML file: the inline SVG, pan and zoom with the
 ;;   mouse, and a list of the frames to jump to.
 ;;
-;; The export uses the theme of the board.  Links in the card text are
-;; not links in the files.
+;; The export uses the theme of the board.  The viewer can also hold the
+;; board in several themes to switch between on the page
+;; (`rary-export-html-themes'); a client can add CSS and scripts to its
+;; head (`rary-export-html-style', `rary-export-html-head').  Links in
+;; the card text are not links in the files.
 
 ;;; Code:
 
@@ -24,6 +27,7 @@
 (require 'rary)
 
 (declare-function rary-core-export "rary-core" (board path format x y w h scale))
+(declare-function rary-core-set-theme "rary-core" (board theme))
 
 (defcustom rary-export-margin 32
   "Space around the exported box, in world units."
@@ -50,6 +54,43 @@ self-contained."
   :type '(choice (const :tag "None" nil)
                  (string :tag "CSS")
                  (function :tag "Function returning CSS"))
+  :group 'rary)
+
+(defcustom rary-export-html-head nil
+  "Extra HTML for the head of the HTML viewer of `rary-export-frames'.
+Nil adds nothing.  A string is inserted as is, a function is called
+with no arguments in the board buffer and returns the string or nil.
+It goes at the end of the head, after the style of
+`rary-export-html-style': for example a script that calls
+`rary.setTheme' (see `rary-export-html-themes') when the reader picks
+a light or dark page.  The viewer's own script runs at the end of the
+body, so the object `rary' is there when the page has loaded
+\(DOMContentLoaded).  It must not load anything from the network for
+the file to stay self-contained."
+  :type '(choice (const :tag "None" nil)
+                 (string :tag "HTML")
+                 (function :tag "Function returning HTML"))
+  :group 'rary)
+
+(defcustom rary-export-html-themes nil
+  "Themes the HTML viewer of `rary-export-frames' can show the board in.
+Nil (the default): the viewer has the board in its own look, as
+board.svg.  Else a list of (NAME . THEME): NAME a string of letters,
+digits and hyphens, THEME a theme vector (see `rary-theme') or a
+function called with no arguments in the board buffer that returns
+one.  The viewer then holds one SVG of the board per theme, drawn in
+that theme (with the color of `rary-set-background' in its tone for
+the theme), and shows the first.  On the page,
+`rary.setTheme(NAME)' shows another, `rary.theme()' gives the one
+shown and `rary.themes' all names; a change sends the event
+`rary-theme' to the document, its detail the name.  The ids in each
+SVG start with its NAME, so the SVGs don't share them.  Each theme
+adds an SVG of the board's size to the file.  board.svg and the PNG
+files keep the board's own look."
+  :type '(choice (const :tag "The board's look" nil)
+                 (alist :key-type (string :tag "Name")
+                        :value-type (choice (sexp :tag "Theme vector")
+                                            (function :tag "Function returning one"))))
   :group 'rary)
 
 (defconst rary-export--frame-title 40
@@ -159,7 +200,8 @@ body { display: flex; background: %s; }
 #side p { margin: 16px 16px 0; color: #777; font-size: 12px; line-height: 1.4; }
 #view { flex: 1; position: relative; cursor: grab; touch-action: none; }
 #view.drag { cursor: grabbing; }
-#board { position: absolute; inset: 0; width: 100%%; height: 100%%; }
+.rary-board { position: absolute; inset: 0; width: 100%%; height: 100%%; }
+.rary-board[hidden] { display: none; }
 </style>
 %s</head>
 <body>
@@ -167,20 +209,40 @@ body { display: flex; background: %s; }
 <div id=\"view\">
 "
   "Start of the HTML viewer, before the SVG: the title, the background and
-the style of `rary-export-html-style'.")
+the head of `rary-export-html-style' and `rary-export-html-head'.")
 
 (defconst rary-export--html-tail "
 </div>
 <script>
 (function () {
   var title = %s, frames = %s;
-  var svg = document.getElementById('board'), view = document.getElementById('view');
+  var svgs = Array.prototype.slice.call(document.querySelectorAll('svg.rary-board'));
+  var svg = svgs[0], view = document.getElementById('view');
   var side = document.getElementById('side');
   var W = svg.viewBox.baseVal.width, H = svg.viewBox.baseVal.height;
-  svg.removeAttribute('width'); svg.removeAttribute('height');
-  svg.setAttribute('preserveAspectRatio', 'xMidYMid meet');
+  svgs.forEach(function (s) {
+    s.removeAttribute('width'); s.removeAttribute('height');
+    s.setAttribute('preserveAspectRatio', 'xMidYMid meet');
+  });
   var vb = {x: 0, y: 0, w: W, h: H};
-  function apply() { svg.setAttribute('viewBox', vb.x + ' ' + vb.y + ' ' + vb.w + ' ' + vb.h); }
+  function apply() {
+    var v = vb.x + ' ' + vb.y + ' ' + vb.w + ' ' + vb.h;
+    svgs.forEach(function (s) { s.setAttribute('viewBox', v); });
+  }
+  // One SVG per theme of rary-export-html-themes, the first shown.
+  var shown = svg.getAttribute('data-theme');
+  window.rary = {
+    themes: svgs.map(function (s) { return s.getAttribute('data-theme'); }).filter(Boolean),
+    theme: function () { return shown; },
+    setTheme: function (name) {
+      var next = svgs.filter(function (s) { return s.getAttribute('data-theme') === name; })[0];
+      if (!next || name === shown) return;
+      svgs.forEach(function (s) { if (s === next) s.removeAttribute('hidden'); else s.setAttribute('hidden', ''); });
+      document.body.style.background = next.getAttribute('data-background');
+      shown = name;
+      document.dispatchEvent(new CustomEvent('rary-theme', {detail: name}));
+    }
+  };
   // The visible box keeps the aspect of the view, so that a pixel is square.
   function show(x, y, w, h, nopad) {
     var r = view.clientWidth / view.clientHeight, pad = nopad ? 0 : 0.02 * Math.max(w, h);
@@ -234,23 +296,90 @@ the style of `rary-export-html-style'.")
   "End of the HTML viewer, after the SVG: the title and the frames as JSON.")
 
 (defun rary-export--html (file svg-file frames title)
-  "Write FILE, an HTML viewer of SVG-FILE with FRAMES and TITLE."
-  (let ((svg (with-temp-buffer
-               (insert-file-contents svg-file)
-               (goto-char (point-min))
-               (when (looking-at "<\\?xml[^>]*>\n?")
-                 (replace-match ""))
-               (when (re-search-forward "<svg " nil t)
-                 (replace-match "<svg id=\"board\" "))
-               (buffer-string)))
-        (background (format "#%06x" (aref (rary--look-theme) 0)))
-        (style (rary-export--style)))
+  "Write FILE, an HTML viewer of SVG-FILE with FRAMES and TITLE.
+With `rary-export-html-themes', the viewer holds an SVG per theme in
+place of SVG-FILE, of the same box."
+  (let* ((themes (rary-export--themes))
+         (svgs (if themes
+                   (rary-export--theme-svgs themes (rary-export--box (rary-nodes)))
+                 (list (list nil (aref (rary--look-theme) 0)
+                             (rary-export--svg-text svg-file nil)))))
+         ;; Called in the board buffer.
+         (style (rary-export--style))
+         (head (concat (if style (format "<style>\n%s\n</style>\n" style) "")
+                       (rary-export--head))))
     (with-temp-file file
-      (insert (format rary-export--html-head (rary-export--escape title) background
-                      (if style (format "<style>\n%s\n</style>\n" style) "")))
-      (insert svg)
+      (insert (format rary-export--html-head (rary-export--escape title)
+                      (format "#%06x" (nth 1 (car svgs))) head))
+      (let ((first t))
+        (pcase-dolist (`(,name ,background ,text) svgs)
+          (insert (rary-export--svg-open text name background (not first)))
+          (setq first nil)))
       (insert (format rary-export--html-tail (json-encode title)
                       (json-encode (vconcat frames)))))))
+
+(defun rary-export--svg-text (svg-file prefix)
+  "Return the text of SVG-FILE without its XML declaration, its ids
+starting with PREFIX and a hyphen when PREFIX is non-nil."
+  (with-temp-buffer
+    (insert-file-contents svg-file)
+    (goto-char (point-min))
+    (when (looking-at "<\\?xml[^>]*>\n?")
+      (replace-match ""))
+    (when prefix
+      (goto-char (point-min))
+      (while (re-search-forward
+              "\\([[:space:]]id=\"\\|href=\"#\\|url(#\\)\\([^\")]+\\)" nil t)
+        (replace-match (concat "\\1" prefix "-\\2") t)))
+    (buffer-string)))
+
+(defun rary-export--svg-open (text name background hidden)
+  "Return the SVG TEXT with the attributes of the viewer on its root:
+the class rary-board, the id board (board-NAME for a theme NAME), the
+theme NAME and its BACKGROUND, an integer #xRRGGBB, and hidden when
+HIDDEN is non-nil."
+  (if (string-match "<svg " text)
+      (replace-match
+       (concat "<svg id=\"board" (if name (concat "-" name) "") "\" class=\"rary-board\""
+               (if name (format " data-theme=\"%s\" data-background=\"#%06x\"" name background) "")
+               (if hidden " hidden" "")
+               " ")
+       t t text)
+    text))
+
+(defun rary-export--themes ()
+  "Return `rary-export-html-themes' as a list of (NAME . VECTOR).
+A name other than letters, digits and hyphens is an error."
+  (mapcar (lambda (entry)
+            (let ((name (car entry)) (theme (cdr entry)))
+              (unless (and (stringp name) (string-match-p "\\`[[:alnum:]-]+\\'" name))
+                (user-error "Not a theme name of letters, digits and hyphens: %S" name))
+              (cons name (if (functionp theme) (funcall theme) theme))))
+          rary-export-html-themes))
+
+(defun rary-export--theme-svgs (themes box)
+  "Return a list of (NAME BACKGROUND TEXT), the SVG TEXT of the world BOX
+drawn in each theme of THEMES, a list of (NAME . VECTOR), with the ids
+of each starting with NAME.  The board keeps its theme."
+  (let ((tmp (make-temp-file "rary-export" nil ".svg")))
+    (unwind-protect
+        (mapcar (pcase-lambda (`(,name . ,vector))
+                  (let ((v (copy-sequence vector)))
+                    (when rary--background-color
+                      (aset v 0 (rary--background-tone rary--background-color (rary-dark-p v))))
+                    (rary-core-set-theme rary--board v)
+                    (rary-export-box tmp 'svg box)
+                    (list name (aref v 0) (rary-export--svg-text tmp name))))
+                themes)
+      (rary-core-set-theme rary--board (rary--look-theme))
+      (delete-file tmp))))
+
+(defun rary-export--head ()
+  "Return the HTML of `rary-export-html-head' for the current board, or nil."
+  (let ((html (if (functionp rary-export-html-head)
+                  (funcall rary-export-html-head)
+                rary-export-html-head)))
+    (and html (not (string-empty-p html)) html)))
 
 (defun rary-export--style ()
   "Return the CSS of `rary-export-html-style' for the current board, or nil."

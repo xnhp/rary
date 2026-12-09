@@ -8,6 +8,8 @@ based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Added
 
 - `rary-export.el` (prototype): `(rary-export-frames DIR &optional SCALE)` writes the board and each frame (node of kind `frame`) to a PNG and an SVG file in DIR, and the board to `board.html`, one file with the inline SVG, pan and zoom by the wheel and a drag, and a list of the frames to jump to. `(rary-export-box FILE FORMAT BOX &optional SCALE)` writes one world box. The export leaves out the UI (background pattern, selection, minimap, toolbar, panel). It works in batch Emacs. Module: `(rary-core-export BOARD PATH FORMAT X Y W H SCALE)`; cairo-rs gets the `svg` feature.
+- `rary-export-html-style`: extra CSS for the head of `board.html`, nil (the default), a string, or a function called in the board buffer that returns one. It goes into a style element after the viewer's own, so a client can give the page, the list of frames and its fonts its own look (selectors `html`, `body`, `#side`, `#side h1`, `#side a`, `#side a.on`, `#side p`, `#view`).
+- `(rary-theme-from-colors BACKGROUND FOREGROUND SHADOW SELECTION &optional FONT)`: the theme vector that `rary-theme` makes from the faces, made from four colors. A client with colors of its own, such as a theme in batch Emacs, where faces have none and `rary-theme` gives the default theme, sets `rary-theme-function` to a function calling it. RGB specs such as `"#RRGGBB"` need no graphic display.
 
 ## [0.3.1] - 2026-12-09
 

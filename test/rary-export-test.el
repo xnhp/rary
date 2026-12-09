@@ -58,6 +58,42 @@
           (should-error (rary-export-box "/tmp/x.gif" 'gif '(0 0 10 10))))
       (kill-buffer buf))))
 
+(ert-deftest rary-export-html-style-goes-into-the-head ()
+  "The CSS of `rary-export-html-style', a string or a function called in
+the board buffer, follows the viewer's own style in the head; a closing
+style tag in it does not end the element."
+  (let ((buf (rary-board-create "*rary-export-test*"))
+        (dir (make-temp-file "rary-export" t)))
+    (unwind-protect
+        (with-current-buffer buf
+          (rary-add-node :id "a" :x 0 :y 0 :w 100 :h 50 :title "A")
+          (cl-flet ((head (style)
+                      (let ((rary-export-html-style style))
+                        (rary-export-frames dir 1)
+                        (with-temp-buffer
+                          (insert-file-contents (expand-file-name "board.html" dir))
+                          (buffer-substring (point-min) (search-forward "</head>"))))))
+            (should-not (string-match-p "#side { color: red" (head nil)))
+            (let ((head (head "#side { color: red; }")))
+              (should (string-match-p "</style>\n<style>\n#side { color: red; }\n</style>\n</head>" head)))
+            (let ((head (head (lambda () (format "/* %s */ a { content: \"</style>\" }" (buffer-name))))))
+              (should (string-match-p "/\\* \\*rary-export-test\\* \\*/" head))
+              (should-not (string-match-p "\"</style>" head)))))
+      (kill-buffer buf)
+      (delete-directory dir t))))
+
+(ert-deftest rary-theme-from-colors-derives-the-vector ()
+  "The theme vector keeps the four colors given and moves the fill away
+from the background, lighter on a dark one and darker on a light one."
+  (let ((dark (rary-theme-from-colors "#202020" "#e0e0e0" "#808080" "#304050" "Sans 12"))
+        (light (rary-theme-from-colors "#f8f8f8" "#202020" "#808080" "#c0d0e0" "Sans 12")))
+    (should (= (aref dark 0) #x202020))
+    (should (= (aref dark 3) #xe0e0e0))
+    (should (= (aref dark 5) #x808080))
+    (should (equal (aref dark 7) "Sans 12"))
+    (should (> (aref dark 1) (aref dark 0)))
+    (should (< (aref light 1) (aref light 0)))))
+
 (provide 'rary-export-test)
 
 ;;; rary-export-test.el ends here

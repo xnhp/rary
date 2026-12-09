@@ -1199,38 +1199,70 @@ Selection and view changes are not undo steps."
 
 ;;; Theme
 
+(defun rary--color-rgb (name)
+  "Return color NAME as a list (R G B) of numbers from 0.0 to 1.0.
+An RGB spec such as \"#RRGGBB\" needs no display, unlike a color name:
+without a graphic display `color-name-to-rgb' gives the nearest
+terminal color."
+  (if-let* ((values (color-values-from-color-spec name)))
+      (mapcar (lambda (x) (/ x 65535.0)) values)
+    (color-name-to-rgb name)))
+
 (defun rary--rgb (name)
   "Return color NAME as an integer #xRRGGBB."
   (apply #'logior (cl-mapcar (lambda (c shift) (ash (round (* 255 c)) shift))
-                             (color-name-to-rgb name) '(16 8 0))))
+                             (rary--color-rgb name) '(16 8 0))))
+
+(defun rary--lighten (name percent)
+  "Return color NAME lighter by PERCENT, darker for a negative PERCENT.
+As `color-lighten-name', also without a display for an RGB spec."
+  (apply #'color-rgb-to-hex
+         (apply #'color-hsl-to-rgb
+                (apply #'color-lighten-hsl
+                       (append (apply #'color-rgb-to-hsl (rary--color-rgb name))
+                               (list percent))))))
+
+(defun rary-theme-from-colors (background foreground shadow selection &optional font)
+  "Return the theme vector for the module, made from four colors.
+BACKGROUND and FOREGROUND are the colors of the page and its text,
+SHADOW of muted text, SELECTION of a selection, each a color name or
+\"#RRGGBB\"; RGB specs need no graphic display.  The other colors of
+the vector are derived from them, as `rary-theme' does from the faces.  FONT is a font name such as
+\"Sans 10\"; nil is the family and height of `rary-text-face'.  A
+client with colors of its own, such as a theme in batch Emacs where
+the faces have none, can make the theme of its boards with it."
+  (let* ((dark (color-dark-p (rary--color-rgb background)))
+         ;; AWAY moves a color away from the background, TOWARD moves it nearer.
+         (away (lambda (c p) (rary--lighten c (if dark p (- p)))))
+         (toward (lambda (c p) (rary--lighten c (if dark (- p) p)))))
+    (vector (rary--rgb background)
+            (rary--rgb (funcall away background (if dark 6 3)))
+            (rary--rgb (funcall toward shadow 20))
+            (rary--rgb foreground)
+            (rary--rgb (funcall toward foreground 15))
+            (rary--rgb shadow)
+            (rary--rgb (funcall away selection (if dark 20 30)))
+            (or font
+                ;; A face such as `variable-pitch' gives no height: the
+                ;; `default' face gives the missing values.
+                (format "%s %g" (face-attribute rary-text-face :family nil 'default)
+                        (/ (face-attribute rary-text-face :height nil 'default) 10.0))))))
 
 (defun rary-theme ()
   "Return the theme vector for the module, made from the faces.
 The vector is [BACKGROUND NODE-FILL NODE-BORDER TITLE TEXT EDGE SELECTION FONT].
-The colors come from the `default', `shadow' and `region' faces.  The
-font is the family and height of the face `rary-text-face'.  Without a
-graphic display, return the default theme of the module."
+The colors come from the `default', `shadow' and `region' faces (see
+`rary-theme-from-colors').  The font is the family and height of the
+face `rary-text-face'.  Without a graphic display, return the default
+theme of the module."
   (if (not (display-graphic-p))
       rary--default-theme
-    (let* ((bg (face-background 'default nil t))
-           (fg (face-foreground 'default nil t))
-           (shadow (or (face-foreground 'shadow nil t) fg))
-           (sel (or (face-background 'region nil t) (face-background 'highlight nil t) fg))
-           (dark (color-dark-p (color-name-to-rgb bg)))
-           ;; AWAY moves a color away from the background, TOWARD moves it nearer.
-           (away (if dark #'color-lighten-name #'color-darken-name))
-           (toward (if dark #'color-darken-name #'color-lighten-name)))
-      (vector (rary--rgb bg)
-              (rary--rgb (funcall away bg (if dark 6 3)))
-              (rary--rgb (funcall toward shadow 20))
-              (rary--rgb fg)
-              (rary--rgb (funcall toward fg 15))
-              (rary--rgb shadow)
-              (rary--rgb (funcall away sel (if dark 20 30)))
-              ;; A face such as `variable-pitch' gives no height: the
-              ;; `default' face gives the missing values.
-              (format "%s %g" (face-attribute rary-text-face :family nil 'default)
-                      (/ (face-attribute rary-text-face :height nil 'default) 10.0))))))
+    (let ((fg (face-foreground 'default nil t)))
+      (rary-theme-from-colors
+       (face-background 'default nil t)
+       fg
+       (or (face-foreground 'shadow nil t) fg)
+       (or (face-background 'region nil t) (face-background 'highlight nil t) fg)))))
 
 (declare-function rary-live--theme-changed "rary-live" (&rest _))
 

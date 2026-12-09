@@ -35,6 +35,23 @@
   :type 'number
   :group 'rary)
 
+(defcustom rary-export-html-style nil
+  "Extra CSS for the head of the HTML viewer of `rary-export-frames'.
+Nil adds nothing.  A string is inserted as is, a function is called
+with no arguments in the board buffer and returns the string or nil;
+it may look at the board, for example `rary-dark-p'.  The CSS goes into
+a style element after the viewer's own, so its rules win over those
+with the same selectors: html and body (the page and its font), #side
+(the list of frames), #side h1 (the title), #side a and #side a.on
+(the entries and the one shown), #side p (the help text) and #view
+(the area of the board, whose background is the board's).  It must
+not load anything from the network for the file to stay
+self-contained."
+  :type '(choice (const :tag "None" nil)
+                 (string :tag "CSS")
+                 (function :tag "Function returning CSS"))
+  :group 'rary)
+
 (defconst rary-export--frame-title 40
   "Height above a frame that its title takes, in world units.
 Four times PAD in src/render.rs.")
@@ -144,12 +161,13 @@ body { display: flex; background: %s; }
 #view.drag { cursor: grabbing; }
 #board { position: absolute; inset: 0; width: 100%%; height: 100%%; }
 </style>
-</head>
+%s</head>
 <body>
 <nav id=\"side\"></nav>
 <div id=\"view\">
 "
-  "Start of the HTML viewer, before the SVG: the title and the background.")
+  "Start of the HTML viewer, before the SVG: the title, the background and
+the style of `rary-export-html-style'.")
 
 (defconst rary-export--html-tail "
 </div>
@@ -225,12 +243,23 @@ body { display: flex; background: %s; }
                (when (re-search-forward "<svg " nil t)
                  (replace-match "<svg id=\"board\" "))
                (buffer-string)))
-        (background (format "#%06x" (aref (rary--look-theme) 0))))
+        (background (format "#%06x" (aref (rary--look-theme) 0)))
+        (style (rary-export--style)))
     (with-temp-file file
-      (insert (format rary-export--html-head (rary-export--escape title) background))
+      (insert (format rary-export--html-head (rary-export--escape title) background
+                      (if style (format "<style>\n%s\n</style>\n" style) "")))
       (insert svg)
       (insert (format rary-export--html-tail (json-encode title)
                       (json-encode (vconcat frames)))))))
+
+(defun rary-export--style ()
+  "Return the CSS of `rary-export-html-style' for the current board, or nil."
+  (let ((css (if (functionp rary-export-html-style)
+                 (funcall rary-export-html-style)
+               rary-export-html-style)))
+    (when (and css (not (string-empty-p css)))
+      ;; The CSS must not end the style element early.
+      (replace-regexp-in-string "</\\(style\\)" "<\\\\/\\1" css t))))
 
 (defun rary-export--escape (s)
   "Return S with the HTML special characters as entities."

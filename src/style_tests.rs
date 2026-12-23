@@ -22,7 +22,7 @@ fn scene() -> Scene {
     let mut s = Scene { pattern: Pattern::None, ..Scene::default() };
     let n = Node {
         id: "a".into(), x: X0, y: Y0, w: X1 - X0, h: Y1 - Y0, title: "Title".into(),
-        markup: "Body text on two lines, which wraps in the card box.".into(), kind: NodeKind::Card, color: None, footer: String::new(),
+        markup: "Body text on two lines, which wraps in the card box.".into(), kind: NodeKind::Card, color: None, footer: String::new(), title_prefix: String::new(),
     };
     s.set_nodes(vec![n]).unwrap();
     s

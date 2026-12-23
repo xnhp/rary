@@ -1,6 +1,7 @@
 //! Renderer: keeps a scene, draws it into an ARGB32 pixel buffer with Cairo and Pango,
 //! and answers geometry questions. This module does not use the `emacs` crate.
 
+use std::cell::Cell;
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
 use std::rc::Rc;
@@ -126,6 +127,9 @@ pub struct Node {
     pub color: Option<u32>,
     /// Plain text of one line at the bottom of a card or a text node. Empty means no footer.
     pub footer: String,
+    /// Plain text before the title of a card, a text node or a frame, on its line, in a dim
+    /// color and the regular weight, with a space before the title. Empty means no prefix.
+    pub title_prefix: String,
 }
 
 impl Node {
@@ -133,6 +137,7 @@ impl Node {
     fn same_text(&self, other: &Node) -> bool {
         self.title == other.title && self.markup == other.markup && self.kind == other.kind
             && self.w == other.w && self.h == other.h && self.footer == other.footer
+            && self.title_prefix == other.title_prefix
     }
 }
 
@@ -409,6 +414,10 @@ struct Text {
     /// The footer line, and its height with the gap above it (0 without a footer).
     footer: Option<pango::Layout>,
     footer_h: f64,
+    /// Bytes of the title text that are the title prefix and its space, 0 without a prefix.
+    prefix: u32,
+    /// The color of the prefix that the title layout has now, None before the first draw.
+    prefix_ink: Cell<Option<u32>>,
 }
 
 struct Slot {
@@ -614,6 +623,9 @@ const PAD: f64 = 10.0;
 const RADIUS: f64 = 8.0;
 /// Spacing of the background dots in world units. It doubles until it is GRID_MIN_PX or more.
 const GRID: f64 = 24.0;
+/// The share of the fill (of the background for a frame) in the color of a title prefix,
+/// mixed with the body text color.
+const PREFIX_DIM: f64 = 0.4;
 /// Space between the title and the body, in world units.
 const TITLE_GAP: f64 = 4.0;
 /// Space between a frame and its title, in world units.
@@ -808,6 +820,49 @@ fn new_layout(pango: &pango::Context, font: &pango::FontDescription, width: f64)
     l.set_font_description(Some(font));
     l.set_width((width.max(1.0) * pango::SCALE as f64) as i32);
     l
+}
+
+/// Set the title text of node N in the title layout L: the title, or the title prefix, a
+/// space and the title, with the prefix in the regular weight. Return the bytes of the
+/// prefix and its space, 0 without a prefix. The color of the prefix comes with the draw
+/// (see `prefix_ink`).
+fn set_title(l: &pango::Layout, n: &Node) -> u32 {
+    if n.title_prefix.is_empty() {
+        l.set_text(&n.title);
+        return 0;
+    }
+    let text = format!("{} {}", n.title_prefix, n.title);
+    l.set_text(&text);
+    let end = (n.title_prefix.len() + 1) as u32;
+    l.set_attributes(Some(&prefix_attrs(end, None)));
+    end
+}
+
+/// The attributes of a title with a prefix of END bytes: the regular weight, and the color
+/// INK when there is one.
+fn prefix_attrs(end: u32, ink: Option<u32>) -> pango::AttrList {
+    let attrs = pango::AttrList::new();
+    let mut weight = pango::AttrInt::new_weight(pango::Weight::Normal);
+    weight.set_start_index(0);
+    weight.set_end_index(end);
+    attrs.insert(weight);
+    if let Some(c) = ink {
+        let ch = |s: u32| (((c >> s) & 0xff) * 257) as u16;
+        let mut fg = pango::AttrColor::new_foreground(ch(16), ch(8), ch(0));
+        fg.set_start_index(0);
+        fg.set_end_index(end);
+        attrs.insert(fg);
+    }
+    attrs
+}
+
+/// Give the title prefix of TEXT the color INK. A change of the color only: the layout
+/// keeps its size. Nothing to do without a prefix or when it has INK already.
+fn prefix_ink(text: &Text, ink: u32) {
+    if text.prefix > 0 && text.prefix_ink.get() != Some(ink) {
+        text.title.set_attributes(Some(&prefix_attrs(text.prefix, Some(ink))));
+        text.prefix_ink.set(Some(ink));
+    }
 }
 
 /// Body layout of node N at its full height (no ellipsis), and its images.
@@ -1945,7 +2000,7 @@ impl Scene {
             let mut bars = line_bars(&body, 0.0, top);
             inline::bars(&body, &images, 0.0, top, &mut bars);
             let title = new_layout(&self.pango, &self.bold, 1.0);
-            self.slots[i].text = Some(Text { title, body, title_h: 0.0, body_top: top, fits: true, bars, images, footer: None, footer_h: 0.0 });
+            self.slots[i].text = Some(Text { title, body, title_h: 0.0, body_top: top, fits: true, bars, images, footer: None, footer_h: 0.0, prefix: 0, prefix_ink: Cell::new(None) });
         }
         if self.slots[i].text.is_none() && self.slots[i].node.kind == NodeKind::Image {
             // The title is a one line label below the node. No body.
@@ -1965,15 +2020,15 @@ impl Scene {
             title.set_text(&n.title);
             let title_h = if n.title.is_empty() { 0.0 } else { units(title.size().1) };
             let body = new_layout(&self.pango, &self.font, 1.0);
-            self.slots[i].text = Some(Text { title, body, title_h, body_top: 0.0, fits: true, bars: Vec::new(), images: Vec::new(), footer: None, footer_h: 0.0 });
+            self.slots[i].text = Some(Text { title, body, title_h, body_top: 0.0, fits: true, bars: Vec::new(), images: Vec::new(), footer: None, footer_h: 0.0, prefix: 0, prefix_ink: Cell::new(None) });
         }
         if self.slots[i].text.is_none() {
             let n = &self.slots[i].node;
             let title = new_layout(&self.pango, &self.bold, inner_width(n));
             title.set_ellipsize(pango::EllipsizeMode::End);
             title.set_single_paragraph_mode(true);
-            title.set_text(&n.title);
-            let title_h = if n.title.is_empty() { 0.0 } else { units(title.size().1) };
+            let prefix = set_title(&title, n);
+            let title_h = if title.text().is_empty() { 0.0 } else { units(title.size().1) };
             let body_top = PAD + title_h + if title_h > 0.0 && !n.markup.is_empty() { TITLE_GAP } else { 0.0 };
             let (footer, footer_h) = self.footer_layout(n);
             // The same layout as `text_height`. A height limit only when the body does not
@@ -2011,7 +2066,7 @@ impl Scene {
             if let Some(f) = &footer {
                 bars.extend(line_bars(f, PAD, n.h - PAD - units(f.size().1)));
             }
-            self.slots[i].text = Some(Text { title, body, title_h, body_top, fits, bars, images, footer, footer_h });
+            self.slots[i].text = Some(Text { title, body, title_h, body_top, fits, bars, images, footer, footer_h, prefix, prefix_ink: Cell::new(None) });
         }
         self.slots[i].text.as_ref().unwrap()
     }
@@ -3244,7 +3299,9 @@ impl Scene {
                     cr.set_matrix(world);
                 } else if kind == NodeKind::Frame {
                     if text.title_h > 0.0 {
-                        rgb(cr, if selected { t.selection } else { t.text });
+                        let ink = if selected { t.selection } else { t.text };
+                        prefix_ink(text, mix(ink, t.background, PREFIX_DIM));
+                        rgb(cr, ink);
                         text_at(x, y - text.title_h - GAP);
                         pangocairo::functions::show_layout(cr, &text.title);
                         cr.set_matrix(world);
@@ -3256,6 +3313,8 @@ impl Scene {
                         cr.clip();
                     }
                     if text.title_h > 0.0 {
+                        // The prefix is dimmer than the body text.
+                        prefix_ink(text, mix(text_c, fill, PREFIX_DIM));
                         text_at(x + PAD, y + PAD);
                         rgb(cr, title_c);
                         pangocairo::functions::show_layout(cr, &text.title);
@@ -3402,7 +3461,7 @@ mod tests {
     fn node(id: &str, x: f64, y: f64) -> Node {
         Node {
             id: id.into(), x, y, w: 100.0, h: 50.0,
-            title: "T".into(), markup: String::new(), kind: NodeKind::Card, color: None, footer: String::new(),
+            title: "T".into(), markup: String::new(), kind: NodeKind::Card, color: None, footer: String::new(), title_prefix: String::new(),
         }
     }
 
@@ -3725,6 +3784,71 @@ mod tests {
         // A frame has no footer.
         s.put_node(Node { kind: NodeKind::Frame, footer: "x".into(), ..node("f", 0.0, 0.0) });
         assert!(s.text(s.index["f"]).footer.is_none());
+    }
+
+    #[test]
+    fn title_prefix_before_the_title() {
+        let mut s = Scene::default();
+        let title = "Disposal saves";
+        s.put_node(Node { title: title.into(), w: 400.0, ..node("a", 0.0, 0.0) });
+        let (plain_w, plain_h) = (units(s.text(0).title.size().0), s.text_height("a").unwrap());
+        s.put_node(Node { title: title.into(), title_prefix: "silver-crow".into(), w: 400.0, ..node("a", 0.0, 0.0) });
+        let t = s.text(0);
+        // One line: the prefix, a space, the title. The prefix is in the regular weight.
+        assert_eq!(t.title.text().as_str(), "silver-crow Disposal saves");
+        assert_eq!(t.prefix, 12);
+        assert!(units(t.title.size().0) > plain_w + 20.0);
+        assert_eq!(t.title.line_count(), 1);
+        assert!(t.fits);
+        let weights: Vec<_> = t.title.attributes().unwrap().attributes().iter()
+            .filter_map(|a| a.downcast_ref::<pango::AttrInt>().map(|w| (w.start_index(), w.end_index(), w.value())))
+            .collect();
+        assert_eq!(weights, vec![(0, 12, 400)]);
+        assert_eq!(s.text_height("a").unwrap(), plain_h);
+        // A prefix alone is a title line.
+        s.put_node(Node { title: String::new(), title_prefix: "silver-crow".into(), ..node("p", 0.0, 0.0) });
+        assert!(s.text(s.index["p"]).title_h > 0.0);
+        // Narrow: the prefix and the title end with one ellipsis, within the card.
+        s.put_node(Node { title: title.into(), title_prefix: "silver-crow".into(), w: 120.0, ..node("n", 0.0, 0.0) });
+        let t = s.text(s.index["n"]);
+        assert!(t.title.is_ellipsized() && t.fits);
+        // A plain title has no attributes.
+        s.put_node(Node { title: title.into(), w: 400.0, ..node("a", 0.0, 0.0) });
+        assert!(s.text(0).title.attributes().is_none_or(|a| a.attributes().is_empty()));
+        assert_eq!(s.text(0).prefix, 0);
+    }
+
+    #[test]
+    fn title_prefix_is_dimmer_than_the_title() {
+        let mut s = Scene::default();
+        s.put_node(Node { title: "Title".into(), title_prefix: "slug-word".into(), w: 300.0, h: 40.0, ..node("a", 0.0, 0.0) });
+        let v = View { x: 0.0, y: 0.0, zoom: 2.0 };
+        let px = render(&mut s, 600, 80, v);
+        let t = s.text(0);
+        let split = (PAD + units(t.title.index_to_pos(t.prefix as i32 - 1).x())) * 2.0;
+        let th = Theme::default();
+        let ink = mix(th.text, th.fill, PREFIX_DIM);
+        assert_eq!(t.prefix_ink.get(), Some(ink));
+        let darkest = |x0: usize, x1: usize| {
+            (0..80).flat_map(|y| (x0..x1).map(move |x| (x, y))).map(|(x, y)| px[y * 600 + x] & 0xffffff)
+                .min_by(|a, b| luminance(*a).total_cmp(&luminance(*b))).unwrap()
+        };
+        // The prefix: no pixel darker than its color. The title: the title color.
+        let p = darkest((PAD * 2.0) as usize + 2, split as usize - 2);
+        assert!(near(p, ink, 24), "{p:06x} {ink:06x}");
+        let q = darkest(split as usize + 2, 400);
+        assert!(near(q, th.title, 24), "{q:06x}");
+    }
+
+    #[test]
+    fn frame_title_prefix_is_hit() {
+        let mut s = Scene::default();
+        s.put_node(Node { kind: NodeKind::Frame, title: "G".into(), w: 400.0, h: 200.0, ..node("f", 0.0, 100.0) });
+        let i = s.index["f"];
+        let y = 100.0 - GAP - s.text(i).title_h / 2.0;
+        assert_eq!(s.hit(60.0, y, 0.0), None);
+        s.put_node(Node { kind: NodeKind::Frame, title: "G".into(), title_prefix: "silver-crow".into(), w: 400.0, h: 200.0, ..node("f", 0.0, 100.0) });
+        assert_eq!(s.hit(60.0, y, 0.0).map(|h| h.1), Some("f".into()));
     }
 
     #[test]

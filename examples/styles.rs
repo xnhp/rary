@@ -58,7 +58,7 @@ fn scene() -> Scene {
             markup: body.to_string(),
             kind: NodeKind::Card,
             color: None,
-            footer: String::new(),
+            footer: String::new(), title_prefix: String::new(),
         })
         .collect();
     s.set_nodes(nodes).expect("unique IDs");

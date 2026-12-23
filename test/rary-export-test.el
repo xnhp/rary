@@ -50,6 +50,24 @@
       (kill-buffer buf)
       (delete-directory dir t))))
 
+(ert-deftest rary-export-html-shows-the-title-prefix ()
+  "A frame with a title prefix has it in the list of the HTML viewer."
+  (let ((buf (rary-board-create "*rary-export-test*"))
+        (dir (make-temp-file "rary-export" t)))
+    (unwind-protect
+        (with-current-buffer buf
+          (rary-add-node :id "f" :kind 'frame :w 200 :h 100 :title "Disposal" :title-prefix "silver-crow")
+          (rary-add-node :id "g" :kind 'frame :y 300 :w 200 :h 100 :title "Plain")
+          (rary-export-frames dir 1)
+          (should (file-exists-p (expand-file-name "frame-1-disposal.png" dir)))
+          (with-temp-buffer
+            (insert-file-contents (expand-file-name "board.html" dir))
+            (should (search-forward "{\"title\":\"Disposal\",\"prefix\":\"silver-crow\"" nil t))
+            (should (search-forward "{\"title\":\"Plain\",\"prefix\":null" nil t))
+            (should (search-forward "link(f.title, f, f.prefix)" nil t))))
+      (kill-buffer buf)
+      (delete-directory dir t))))
+
 (ert-deftest rary-export-box-checks-the-format ()
   "An unknown format is an error of the module."
   (let ((buf (rary-board-create "*rary-export-test*")))

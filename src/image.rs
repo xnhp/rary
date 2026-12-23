@@ -356,7 +356,7 @@ mod tests {
         let mut s = Scene::default();
         let n = Node {
             id: "a".into(), x, y, w, h, title: String::new(), markup: "ignored".into(),
-            kind: NodeKind::Image, color: None, footer: String::new(),
+            kind: NodeKind::Image, color: None, footer: String::new(), title_prefix: String::new(),
         };
         s.set_nodes(vec![n]).unwrap();
         s.backdrop = vec![Backdrop { rect: [-1e6, -1e6, 1e6, 1e6], top: BG, bottom: BG }];

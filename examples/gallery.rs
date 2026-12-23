@@ -24,7 +24,7 @@ const WIDE: &str = "<tt>| name  | kind  | width | note        |
 fn node(id: &str, x: f64, y: f64, w: f64, h: f64, title: &str, markup: &str) -> Node {
     Node {
         id: id.into(), x, y, w, h, title: title.into(), markup: markup.into(),
-        kind: NodeKind::Card, color: None, footer: String::new(),
+        kind: NodeKind::Card, color: None, footer: String::new(), title_prefix: String::new(),
     }
 }
 

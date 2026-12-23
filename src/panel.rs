@@ -1938,7 +1938,7 @@ mod tests {
     fn panel_draws_its_parts_and_hits_them() {
         let (w, h) = (900, 700);
         let mut s = Scene::default();
-        s.put_node(Node { id: "n".into(), x: 0.0, y: 0.0, w: 900.0, h: 700.0, title: String::new(), markup: String::new(), kind: NodeKind::Card, color: None, footer: String::new() });
+        s.put_node(Node { id: "n".into(), x: 0.0, y: 0.0, w: 900.0, h: 700.0, title: String::new(), markup: String::new(), kind: NodeKind::Card, color: None, footer: String::new(), title_prefix: String::new() });
         let plain = render(&mut s, w, h);
         s.chrome.set_panel(Some(send_panel(None)));
         let px = render(&mut s, w, h);
@@ -2010,7 +2010,7 @@ mod tests {
         let mut s = Scene::default();
         for k in 0..12 {
             let (x, y) = (30.0 + (k % 4) as f64 * 220.0, 30.0 + (k / 4) as f64 * 140.0);
-            s.put_node(Node { id: format!("n{k}"), x, y, w: 180.0, h: 90.0, title: format!("Card {k}"), markup: "Body text".into(), kind: NodeKind::Card, color: None, footer: String::new() });
+            s.put_node(Node { id: format!("n{k}"), x, y, w: 180.0, h: 90.0, title: format!("Card {k}"), markup: "Body text".into(), kind: NodeKind::Card, color: None, footer: String::new(), title_prefix: String::new() });
         }
         type Step = Box<dyn Fn(&mut Scene)>;
         let changes: Vec<Step> = vec![
@@ -2129,7 +2129,7 @@ mod tests {
         assert_eq!(s.panel_body().unwrap().0, view - 200.0);
         // An anchored panel keeps 16 logical pixels from the canvas sides.
         let mut t = Scene::default();
-        t.put_node(Node { id: "a".into(), x: 100.0, y: 250.0, w: 200.0, h: 60.0, title: String::new(), markup: String::new(), kind: NodeKind::Card, color: None, footer: String::new() });
+        t.put_node(Node { id: "a".into(), x: 100.0, y: 250.0, w: 200.0, h: 60.0, title: String::new(), markup: String::new(), kind: NodeKind::Card, color: None, footer: String::new(), title_prefix: String::new() });
         t.chrome.set_panel(Some(tall_panel(30, Some("a"))));
         render(&mut t, w, h);
         let (b, _) = t.chrome.panel_map.clone().unwrap();
@@ -2189,7 +2189,7 @@ mod tests {
         let mut s = Scene::default();
         for k in 0..12 {
             let (x, y) = (30.0 + (k % 4) as f64 * 220.0, 30.0 + (k / 4) as f64 * 140.0);
-            s.put_node(Node { id: format!("n{k}"), x, y, w: 180.0, h: 90.0, title: format!("Card {k}"), markup: "Body text".into(), kind: NodeKind::Card, color: None, footer: String::new() });
+            s.put_node(Node { id: format!("n{k}"), x, y, w: 180.0, h: 90.0, title: format!("Card {k}"), markup: "Body text".into(), kind: NodeKind::Card, color: None, footer: String::new(), title_prefix: String::new() });
         }
         // 300 wide: the panel box with its shadow is less than 40 % of the canvas.
         fn narrow(n: usize) -> Panel {
@@ -2274,7 +2274,7 @@ mod tests {
     fn columns_preview_tiles_icons_and_item_buttons_draw_and_hit() {
         let mut s = Scene::default();
         let t = Theme::default();
-        let card = |color: Option<u32>| Node { id: "x".into(), x: 0.0, y: 0.0, w: 200.0, h: 120.0, title: "Title".into(), markup: "Text".into(), kind: NodeKind::Card, color, footer: String::new() };
+        let card = |color: Option<u32>| Node { id: "x".into(), x: 0.0, y: 0.0, w: 200.0, h: 120.0, title: "Title".into(), markup: "Text".into(), kind: NodeKind::Card, color, footer: String::new(), title_prefix: String::new() };
         let rail = style::Style { outline: Some(style::Outline::Rail), color: Some(0xe11d48), ..Default::default() };
         let tile = |label: &str, style: Option<style::Style>| Chip { label: label.into(), disabled: false, color: None, icon: None, node: Some(Sample { node: card(None), style, theme: None, pattern: None }), image: None };
         // A tile with a look of its own: a dark theme with no pattern.
@@ -2470,7 +2470,7 @@ mod tests {
     #[test]
     fn anchored_panel_has_no_scrim_and_fades() {
         let mut s = Scene::default();
-        s.put_node(Node { id: "a".into(), x: 300.0, y: 500.0, w: 200.0, h: 100.0, title: String::new(), markup: String::new(), kind: NodeKind::Card, color: None, footer: String::new() });
+        s.put_node(Node { id: "a".into(), x: 300.0, y: 500.0, w: 200.0, h: 100.0, title: String::new(), markup: String::new(), kind: NodeKind::Card, color: None, footer: String::new(), title_prefix: String::new() });
         let plain = render(&mut s, 900, 700);
         let mut p = send_panel(Some("a"));
         p.sections.truncate(1);
@@ -2484,7 +2484,7 @@ mod tests {
         // A node in the middle of a short canvas: at its right side, or its left side.
         for (x, side) in [(100.0, 310.0), (600.0, 600.0 - 10.0 - 480.0)] {
             let mut t = Scene::default();
-            t.put_node(Node { id: "a".into(), x, y: 150.0, w: 200.0, h: 60.0, title: String::new(), markup: String::new(), kind: NodeKind::Card, color: None, footer: String::new() });
+            t.put_node(Node { id: "a".into(), x, y: 150.0, w: 200.0, h: 60.0, title: String::new(), markup: String::new(), kind: NodeKind::Card, color: None, footer: String::new(), title_prefix: String::new() });
             t.chrome.set_panel(Some(send_panel(Some("a"))));
             render(&mut t, 900, 400);
             assert_eq!(t.chrome.panel_map.as_ref().unwrap().0[0], side);
@@ -2621,7 +2621,7 @@ mod tests {
     fn veil_covers_the_board_and_the_hud_but_not_the_panel() {
         let (w, h) = (900, 700);
         let mut s = Scene::default();
-        s.put_node(Node { id: "n".into(), x: 0.0, y: 0.0, w: 900.0, h: 700.0, title: String::new(), markup: String::new(), kind: NodeKind::Card, color: Some(0x88cc88), footer: String::new() });
+        s.put_node(Node { id: "n".into(), x: 0.0, y: 0.0, w: 900.0, h: 700.0, title: String::new(), markup: String::new(), kind: NodeKind::Card, color: Some(0x88cc88), footer: String::new(), title_prefix: String::new() });
         let plain = render(&mut s, w, h);
         // No transition: no veil, and the frame is the same.
         assert_eq!(render(&mut s, w, h), plain);
@@ -2969,7 +2969,7 @@ mod tests {
         let mut s = Scene::default();
         for k in 0..12 {
             let (x, y) = (30.0 + (k % 4) as f64 * 220.0, 30.0 + (k / 4) as f64 * 140.0);
-            s.put_node(Node { id: format!("n{k}"), x, y, w: 180.0, h: 90.0, title: format!("Card {k}"), markup: "Body text".into(), kind: NodeKind::Card, color: None, footer: String::new() });
+            s.put_node(Node { id: format!("n{k}"), x, y, w: 180.0, h: 90.0, title: format!("Card {k}"), markup: "Body text".into(), kind: NodeKind::Card, color: None, footer: String::new(), title_prefix: String::new() });
         }
         type Step = Box<dyn Fn(&mut Scene)>;
         let changes: Vec<Step> = vec![
@@ -3075,7 +3075,7 @@ mod tests {
         };
         let at = |px: &[u32], x: f64, y: f64| px[y as usize * w as usize + x as usize];
         let mut s = Scene::default();
-        s.put_node(Node { id: "n".into(), x: -10.0, y: -20.0, w: 900.0, h: 700.0, title: String::new(), markup: String::new(), kind: NodeKind::Card, color: Some(0x88cc88), footer: String::new() });
+        s.put_node(Node { id: "n".into(), x: -10.0, y: -20.0, w: 900.0, h: 700.0, title: String::new(), markup: String::new(), kind: NodeKind::Card, color: Some(0x88cc88), footer: String::new(), title_prefix: String::new() });
         s.toolbar = Some(Toolbar { anchor: (0.0, 0.0), vertical: false, buttons: vec![ToolButton { key: "a".into(), icon: None, tip: String::new(), state: ButtonState::Normal, badge: String::new(), progress: None, color: None, spin: false }] });
         // Before the first frame: no box.
         assert_eq!(s.part_box(Target::Toolbar("a".into())), None);
@@ -3132,7 +3132,7 @@ mod tests {
     fn guide_progress_draws_a_foot_and_a_bar() {
         let (w, h) = (900, 700);
         let mut s = Scene::default();
-        s.put_node(Node { id: "n".into(), x: 0.0, y: 0.0, w: 900.0, h: 700.0, title: String::new(), markup: String::new(), kind: NodeKind::Card, color: Some(0x88cc88), footer: String::new() });
+        s.put_node(Node { id: "n".into(), x: 0.0, y: 0.0, w: 900.0, h: 700.0, title: String::new(), markup: String::new(), kind: NodeKind::Card, color: Some(0x88cc88), footer: String::new(), title_prefix: String::new() });
         let plain = render(&mut s, w, h);
         let accent = s.theme.selection;
         let guide = Guide { text: "Send the card".into(), bottom: 24.0, ..Guide::default() };

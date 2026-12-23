@@ -5,7 +5,7 @@ use super::*;
 use std::time::Instant;
 
 fn card(id: &str, x: f64, y: f64) -> Node {
-    Node { id: id.into(), x, y, w: 100.0, h: 61.0, title: String::new(), markup: String::new(), kind: NodeKind::Card, color: None, footer: String::new() }
+    Node { id: id.into(), x, y, w: 100.0, h: 61.0, title: String::new(), markup: String::new(), kind: NodeKind::Card, color: None, footer: String::new(), title_prefix: String::new() }
 }
 
 fn edge(id: &str, from: &str, to: &str, kind: EdgeKind) -> Edge {

@@ -346,7 +346,7 @@ impl Node {
     fn empty() -> Node {
         Node {
             id: String::new(), x: 0.0, y: 0.0, w: 0.0, h: 0.0,
-            title: String::new(), markup: String::new(), kind: NodeKind::Card, color: None, footer: String::new(),
+            title: String::new(), markup: String::new(), kind: NodeKind::Card, color: None, footer: String::new(), title_prefix: String::new(),
         }
     }
 }

@@ -30,7 +30,7 @@ fn demo_scene() -> Scene {
             markup: (0..15 + (n * 7) % 26).map(|i| WORDS[(n * 13 + i * 7) % WORDS.len()]).collect::<Vec<_>>().join(" "),
             kind: NodeKind::Card,
             color: Some(COLORS[n % 6]),
-            footer: String::new(),
+            footer: String::new(), title_prefix: String::new(),
         })
         .collect();
     let edge = |(a, b): (usize, usize)| Edge {
@@ -67,7 +67,7 @@ fn sprite_scene() -> Scene {
                 markup: String::new(),
                 kind: NodeKind::Image,
                 color: None,
-                footer: String::new(),
+                footer: String::new(), title_prefix: String::new(),
             }
         })
         .collect();
@@ -180,7 +180,7 @@ fn read_board(file: &str) -> (Vec<Node>, Vec<Edge>) {
                 w: num(4),
                 h: num(5),
                 color: (num(6) >= 0.0).then(|| num(6) as u32),
-                footer: String::new(),
+                footer: String::new(), title_prefix: String::new(),
                 title: f[7].into(),
                 markup: f[8].into(),
                 kind: NodeKind::Card,
@@ -573,7 +573,7 @@ fn layout_frames() {
             markup: "A short body line".into(),
             kind: NodeKind::Card,
             color: Some(COLORS[i % 6]),
-            footer: String::new(),
+            footer: String::new(), title_prefix: String::new(),
         })
         .collect();
     let links: Vec<(usize, usize)> = (1..500).map(|i| (i - 1, i)).chain((0..460).step_by(2).map(|i| (i, i + 40))).collect();

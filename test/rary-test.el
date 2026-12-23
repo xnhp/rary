@@ -1999,6 +1999,31 @@ In BODY, `calls' is the list of the module calls, the last one first."
           (should (equal (aref (car vectors) 9) footer)))
         (should-error (rary-update-node "a" :footer 3) :type 'wrong-type-argument)))))
 
+(ert-deftest rary-test-title-prefix ()
+  (rary-test--with-board
+    (let ((put (symbol-function 'rary-core-put-node))
+          vectors)
+      (cl-letf (((symbol-function 'rary-core-put-node)
+                 (lambda (b v) (push v vectors) (funcall put b v))))
+        ;; Without a prefix, the vector keeps its ten elements.
+        (rary-add-node :id "a" :w 200 :title "Disposal saves")
+        (should (= (length (car vectors)) 10))
+        (should-not (rary-node-title-prefix (rary-node "a")))
+        (rary-update-node "a" :title-prefix "silver-crow")
+        (should (equal (rary-node-title-prefix (rary-node "a")) "silver-crow"))
+        (should (= (length (car vectors)) 11))
+        (should (equal (aref (car vectors) 10) "silver-crow"))
+        (should (equal (rary--search-matches "silver") '("a")))
+        (rary-update-node "a" :title-prefix nil)
+        (should (= (length (car vectors)) 10))
+        ;; Undo puts the prefix back.
+        (rary-undo)
+        (should (equal (rary-node-title-prefix (rary-node "a")) "silver-crow"))
+        (should (equal (aref (car vectors) 10) "silver-crow"))
+        (rary-add-node :id "b" :title "B" :title-prefix "keen-delta")
+        (should (equal (aref (car vectors) 10) "keen-delta"))
+        (should-error (rary-update-node "a" :title-prefix 3) :type 'wrong-type-argument)))))
+
 (ert-deftest rary-test-callback-selects-other-window ()
   ;; A button callback that selects a window of another buffer: the rest
   ;; of the mouse handler runs in the board (toko.el issue 1).

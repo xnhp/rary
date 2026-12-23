@@ -47,7 +47,7 @@ Kill the buffers that visit files in it."
                  :format 'org :kind 'frame :color #xdbeafe
                  :data '(:ref-type "org-id" :ref "1234-abcd" :ref-file "notes/a.org"
                          :nested (:n 1 :f 2.5 :flag t :list ("x" 2 (:deep "y")) :vec ("v"))))
-  (rary-add-node :id "b" :x 400 :y 0 :footer "opus \u00b7 38 s")
+  (rary-add-node :id "b" :x 400 :y 0 :footer "opus \u00b7 38 s" :title-prefix "silver-crow")
   (rary-add-node :id "c" :x 0 :y 300 :kind 'text :title "" :text "")
   (rary-raise-node "a")
   (rary-add-edge "a" "b" :id "ab" :label "uses" :kind 'dashed :data '(:weight 3))
@@ -87,6 +87,9 @@ Kill the buffers that visit files in it."
         (should (string-prefix-p "{\"rary\": 1,\n \"view\": {\"x\":5.0,\"y\":-6.0,\"zoom\":1.5},\n \"nodes\": [\n  {\"id\":\"b\"" text))
         (should (string-search "\"data\":{\"ref-type\":\"org-id\",\"ref\":\"1234-abcd\",\"ref-file\":\"notes/a.org\",\"nested\":{\"n\":1,\"f\":2.5,\"flag\":true,\"list\":[\"x\",2,{\"deep\":\"y\"}],\"vec\":[\"v\"]}}}"
                                text))
+        ;; The title prefix after the footer, and only on the node that has one.
+        (should (string-search "\"footer\":\"opus \u00b7 38 s\",\"title-prefix\":\"silver-crow\"}" text))
+        (should (= (length (split-string text "title-prefix")) 2))
         (should (= (cl-count ?\n text) 9))))))
 
 (ert-deftest rary-file-test-flow-edge ()

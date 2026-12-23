@@ -1508,6 +1508,9 @@ one edge on each line, so that a diff shows the changed nodes:
 - The nodes are in z-order: the top node is the last.
 - A key with its default value is not written: `format` `plain`,
   `kind` `card` or `arrow`, no `color`, an empty `label`, empty `data`.
+- The optional node keys `footer` and `title-prefix` are strings (see
+  [API](#api)), for example
+  `{"id":"n3","x":0,"y":0,"w":220,"h":110,"title":"Disposal saves","title-prefix":"silver-crow"}`.
 - `data` is the plist of the node or edge as a JSON object. Its values
   can be strings, numbers, `t`, plists with keyword keys, and lists or
   vectors of these. A list whose first element is a keyword is a
@@ -2218,7 +2221,7 @@ emacs -Q -L . -l examples/rary-flow.el -f rary-flow
 
 The functions work on the board in the current buffer. A node is a
 `rary-node` struct with the slots `id x y w h title text format kind
-color image tint flip data frames fps phase style footer`, an edge is a `rary-edge` struct with the
+color image tint flip data frames fps phase style footer title-prefix`, an edge is a `rary-edge` struct with the
 slots `id from to label kind data color`. The node kinds are `card`, `text`,
 `frame`, `image` and `caption`. A node of kind `image` draws the SVG or
 PNG file of its `image` slot (an absolute file name), filled with the
@@ -2272,7 +2275,18 @@ not change: `rary-node-fit-height` gives the new height. The node key
 85 % of the text size, with an ellipsis when it is too long, for
 example `(rary-update-node "n1" :footer "opus · 38 s · $0.04")`. The
 node editor does not show it, `rary-node-fit-height` counts it, and
-the board file saves it. `rary-show-popover`
+the board file saves it. The node key `:title-prefix` (a string or
+nil, accessor `rary-node-title-prefix`) shows a short text before the
+title of a `card`, a `text` node or a `frame`, on the title line, in
+the regular weight and a color dimmer than the body text (mixed from
+the text color and the fill), then a space and the title as before,
+for example the name under which the node is known elsewhere:
+`(rary-add-node :title "Disposal saves" :title-prefix "silver-crow")`.
+The prefix and the title share the title line: a long one ends with an
+ellipsis. Image and caption nodes do not show it. `rary-search` finds
+a node by its prefix, undo restores it, the board file saves it, and
+the PNG and SVG exports and the frame list of the HTML viewer show it
+dimmed. `rary-show-popover`
 shows a card with a title, a subtitle and icon buttons above a node;
 a button with a tip shows it under the pointer, and a click on a button
 runs `rary-popover-functions`. `rary-set-toolbar`

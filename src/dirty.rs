@@ -786,7 +786,7 @@ mod tests {
         Node {
             id: id.into(), x, y, w: 180.0, h: 90.0, title: format!("Card {id}"),
             markup: "Body <i>text</i> that wraps at word boundaries in the card.".into(),
-            kind: NodeKind::Card, color: if x as i32 % 3 == 0 { Some(0xdcfce7) } else { None }, footer: String::new(),
+            kind: NodeKind::Card, color: if x as i32 % 3 == 0 { Some(0xdcfce7) } else { None }, footer: String::new(), title_prefix: String::new(),
         }
     }
 

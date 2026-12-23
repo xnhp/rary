@@ -476,7 +476,7 @@ mod tests {
             ("right", 600.0 - 8.0 - 44.0, ((400.0f64 - 169.0) / 2.0).round(), 44.0, 169.0),
         ] {
             let mut s = Scene::default();
-            s.put_node(Node { id: "n".into(), x: 0.0, y: 0.0, w: 600.0, h: 400.0, title: String::new(), markup: String::new(), kind: NodeKind::Card, color: None, footer: String::new() });
+            s.put_node(Node { id: "n".into(), x: 0.0, y: 0.0, w: 600.0, h: 400.0, title: String::new(), markup: String::new(), kind: NodeKind::Card, color: None, footer: String::new(), title_prefix: String::new() });
             s.toolbar = Some(bar(place, five()));
             render(&mut s, w, h);
             assert_eq!(s.toolbar_map.as_ref().unwrap().bar, [x0, y0, x0 + bw, y0 + bh], "{place}");
@@ -593,7 +593,7 @@ mod tests {
     }
 
     fn card(id: &str, x: f64, y: f64) -> Node {
-        Node { id: id.into(), x, y, w: 220.0, h: 110.0, title: String::new(), markup: String::new(), kind: NodeKind::Card, color: None, footer: String::new() }
+        Node { id: id.into(), x, y, w: 220.0, h: 110.0, title: String::new(), markup: String::new(), kind: NodeKind::Card, color: None, footer: String::new(), title_prefix: String::new() }
     }
 
     #[test]

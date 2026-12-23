@@ -66,7 +66,7 @@ fn cloud(x: f64, y: f64, k: f64, c: u32) -> [Decor; 4] {
 }
 
 fn sprite(id: &str, x: f64, w: f64, h: f64, title: &str) -> Node {
-    Node { id: id.into(), x, y: GROUND - h, w, h, title: title.into(), markup: String::new(), kind: NodeKind::Image, color: None, footer: String::new() }
+    Node { id: id.into(), x, y: GROUND - h, w, h, title: title.into(), markup: String::new(), kind: NodeKind::Image, color: None, footer: String::new(), title_prefix: String::new() }
 }
 
 fn scene(dark: bool) -> Scene {
@@ -123,7 +123,7 @@ fn scene(dark: bool) -> Scene {
         let x = SEVEN + HOUR * (h - 7) as f64;
         nodes.push(Node {
             id: format!("h{h}"), x: x - 30.0, y: GROUND + 44.0, w: 60.0, h: 16.0, title: String::new(),
-            markup: format!("{h} h"), kind: NodeKind::Caption, color: Some(c(0xf3e6d6, 0xa7a9bd)), footer: String::new(),
+            markup: format!("{h} h"), kind: NodeKind::Caption, color: Some(c(0xf3e6d6, 0xa7a9bd)), footer: String::new(), title_prefix: String::new(),
         });
     }
     // A soft shadow below each sprite.

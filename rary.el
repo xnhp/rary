@@ -291,8 +291,14 @@ apply to the frames.  DATA is a free plist for client applications;
 the framework does not read it.  STYLE is nil or a plist that changes
 the look of a `card' (see `rary--style-p' for the keys).  FOOTER is nil
 or a one line string: a small dim text at the bottom of a `card' or a
-`text' node, under the text.  A long footer ends with an ellipsis."
-  id x y w h title text format kind color image tint flip data frames fps phase style footer)
+`text' node, under the text.  A long footer ends with an ellipsis.
+TITLE-PREFIX is nil or a one line string that a `card', a `text' node or
+a `frame' shows before its title, on the same line, in a dimmer color
+than the body text and in the regular weight, for example the name
+under which the node is known elsewhere.  The `image' and `caption'
+nodes do not show it."
+  id x y w h title text format kind color image tint flip data frames fps phase style footer
+  title-prefix)
 
 (cl-defstruct rary-edge
   "An edge of a board, from node FROM to node TO (IDs).
@@ -873,7 +879,7 @@ Do nothing when `rary--bulk' is non-nil."
     (:format . symbolp) (:kind . symbolp) (:color . rary--color-p)
     (:image . string-or-null-p) (:tint . rary--color-p) (:flip . booleanp) (:data . listp)
     (:frames . rary--files-p) (:fps . rary--fps-p) (:phase . rary--phase-p)
-    (:style . rary--style-p) (:footer . string-or-null-p))
+    (:style . rary--style-p) (:footer . string-or-null-p) (:title-prefix . string-or-null-p))
   "Keys of `rary-update-node' with their predicates.")
 
 (defconst rary--edge-keys
@@ -937,17 +943,21 @@ example in a database), so that a new ID does not take one of their IDs."
    (or (rary-node-text node) "") t t))
 
 (defun rary--node-vector (node)
-  "Return the module vector of NODE."
-  (vector (rary-node-id node) (rary-node-x node) (rary-node-y node)
-          (rary-node-w node) (rary-node-h node) (or (rary-node-title node) "")
-          (funcall (or (alist-get (rary-node-format node) rary-format-functions)
-                       ;; `rary-text' gives `org' and `markdown': load it once.
-                       (and (require 'rary-text nil t)
-                            (alist-get (rary-node-format node) rary-format-functions))
-                       #'rary-format-plain)
-                   node)
-          (symbol-name (rary-node-kind node)) (rary-node-color node)
-          (or (rary-node-footer node) "")))
+  "Return the module vector of NODE.
+It has an eleventh element, the title prefix, only when NODE has one."
+  (let ((v (vector (rary-node-id node) (rary-node-x node) (rary-node-y node)
+                   (rary-node-w node) (rary-node-h node) (or (rary-node-title node) "")
+                   (funcall (or (alist-get (rary-node-format node) rary-format-functions)
+                                ;; `rary-text' gives `org' and `markdown': load it once.
+                                (and (require 'rary-text nil t)
+                                     (alist-get (rary-node-format node) rary-format-functions))
+                                #'rary-format-plain)
+                            node)
+                   (symbol-name (rary-node-kind node)) (rary-node-color node)
+                   (or (rary-node-footer node) ""))))
+    (if (rary-node-title-prefix node)
+        (vconcat v (list (rary-node-title-prefix node)))
+      v)))
 
 (defun rary--edge-vector (edge)
   "Return the module vector of EDGE."
@@ -1467,8 +1477,8 @@ This function does not display the buffer."
 (defun rary-add-node (&rest plist)
   "Add a node from PLIST and return its ID.
 Keys: :id :x :y :w :h :title :text :format :kind :color :image :tint
-:flip :data :frames :fps :phase :style :footer.  See `rary-node' for the slots,
-and `rary--style-p' for the keys of :style.
+:flip :data :frames :fps :phase :style :footer :title-prefix.  See
+`rary-node' for the slots, and `rary--style-p' for the keys of :style.
 Defaults: x 0, y 0, w 220, h 110, format `plain', kind `card'.
 Without :id, make a new ID.  A duplicate ID signals an error."
   (rary--check)
@@ -4714,7 +4724,7 @@ makes the search case sensitive, as in Isearch."
           (re (regexp-quote string)))
       (cl-loop for n in (rary--reading-order (rary--selectable-nodes))
                when (cl-some (lambda (s) (and s (string-match-p re s)))
-                             (list (rary-node-title n) (rary-node-text n)))
+                             (list (rary-node-title-prefix n) (rary-node-title n) (rary-node-text n)))
                collect (rary-node-id n)))))
 
 (defvar rary-search-history nil

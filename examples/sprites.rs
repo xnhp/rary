@@ -19,7 +19,7 @@ fn asset(name: &str) -> PathBuf {
 fn sprite(id: &str, x: f64, w: f64, h: f64, title: &str) -> Node {
     Node {
         id: id.into(), x, y: GROUND - h, w, h, title: title.into(), markup: String::new(),
-        kind: NodeKind::Image, color: None, footer: String::new(),
+        kind: NodeKind::Image, color: None, footer: String::new(), title_prefix: String::new(),
     }
 }
 

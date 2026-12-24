@@ -51,6 +51,16 @@ DATA is nil, the release has no module.  BODY runs with
          (expand-file-name (concat module module-file-suffix) rary--directory))
         (should (equal (buffer-string) rary-module-test--data))))))
 
+(ert-deftest rary-module-test-install-without-elk ()
+  "A release without the ELK module installs rary-core alone."
+  (rary-module-test--with-release rary-module-test--data nil
+    (dolist (f (directory-files dir t "rary-elk-core"))
+      (delete-file f))
+    (rary-install-module)
+    (should (file-exists-p (expand-file-name (concat "rary-core" module-file-suffix) rary--directory)))
+    (should-not (file-exists-p (expand-file-name (concat "rary-elk-core" module-file-suffix)
+                                                 rary--directory)))))
+
 (ert-deftest rary-module-test-bad-checksum ()
   (rary-module-test--with-release rary-module-test--data (make-string 64 ?0)
     (should (string-match-p "checksum"

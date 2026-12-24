@@ -252,11 +252,12 @@ Signal a `user-error' when the download fails."
       (kill-buffer buf))))
 
 ;;;###autoload
-(defun rary--download-module (module)
+(defun rary--download-module (module &optional optional)
   "Download the prebuilt MODULE of the package version and check it.
 MODULE is rary-core or rary-elk-core.  Return the library as a unibyte
 string.  Signal a `user-error' when the release has no such module or
-the checksum does not match."
+the checksum does not match.  With OPTIONAL, return nil when the
+release has no such module."
   (let* ((version rary-version)
          (name (format "%s-%s-linux-gnu.so" module
                        (car (split-string system-configuration "-"))))
@@ -264,10 +265,11 @@ the checksum does not match."
          (data (condition-case err
                    (rary--download url)
                  (user-error
-                  (user-error "%s.  The release v%s has no module %s yet.  Run M-x rary-build-module"
-                              (error-message-string err) version name))))
-         (sum (car (split-string (rary--download (concat url ".sha256"))))))
-    (unless (equal (secure-hash 'sha256 data) (downcase (or sum "")))
+                  (unless optional
+                    (user-error "%s.  The release v%s has no module %s yet.  Run M-x rary-build-module"
+                                (error-message-string err) version name)))))
+         (sum (and data (car (split-string (rary--download (concat url ".sha256")))))))
+    (when (and data (not (equal (secure-hash 'sha256 data) (downcase (or sum "")))))
       (user-error "The checksum of %s does not match.  The module is not installed" url))
     data))
 
@@ -279,20 +281,24 @@ and their SHA-256 checksums from the release of the package version at
 `rary-module-release-url'.  Check the checksums, then install the
 libraries in the package directory and load rary-core, or reload the
 loaded modules with `rary-reload-module'.  rary-elk.el loads the ELK
-module on first use.  Only GNU/Linux has prebuilt modules.
+module on first use.  A release without the ELK module (0.3.1 and older)
+installs rary-core alone.  Only GNU/Linux has prebuilt modules.
 `rary-build-module' builds the modules from the source."
   (interactive)
   (unless (eq system-type 'gnu/linux)
     (user-error "No prebuilt module for %s.  Run M-x rary-build-module" system-type))
   (require 'url)
   (let* ((data (rary--download-module "rary-core"))
-         (elk (rary--download-module rary--elk-module))
+         (elk (rary--download-module rary--elk-module t))
          (tmp (make-temp-file "rary-core" nil ".so")))
     (unwind-protect
         (let ((coding-system-for-write 'no-conversion)
               dest)
-          (write-region elk nil tmp nil 'silent)
-          (rary--reload-installed-elk (rary--install-module-file tmp rary--elk-module))
+          (if (not elk)
+              (message "The release v%s has no ELK module: run M-x rary-build-module for the ELK layouts"
+                       rary-version)
+            (write-region elk nil tmp nil 'silent)
+            (rary--reload-installed-elk (rary--install-module-file tmp rary--elk-module)))
           (write-region data nil tmp nil 'silent)
           (setq dest (rary--install-module-file tmp))
           (if (featurep 'rary-core)

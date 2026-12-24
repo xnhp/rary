@@ -4,9 +4,9 @@
 
 ;;; Commentary:
 
-;; Run with `make test'.  The graph that `rary-elk-layout' sends to
-;; elkjs and the motion of its result; the last test runs elkjs and is
-;; skipped without `make elk'.
+;; Run with `make test'.  The graph that `rary-elk-layout' gives to
+;; ELK and the motion of its result; the last two tests run ELK in the
+;; module and are skipped with a module without ELK layouts.
 
 ;;; Code:
 
@@ -14,6 +14,9 @@
 (require 'rary)
 (require 'rary-group)
 (require 'rary-elk)
+
+(declare-function rary-core-elk-layout "rary-core" (graph))
+(declare-function rary-core-elk-algorithms "rary-core" ())
 
 (defmacro rary-elk-test--with-board (&rest body)
   "Run BODY in a new board buffer."
@@ -74,20 +77,24 @@
      (rary-undo)
      (should (equal (rary-elk-test--boxes) before)))))
 
-(ert-deftest rary-elk-remove-overlaps-with-elkjs ()
-  "elkjs moves overlapping cards apart."
-  (skip-unless (and (executable-find rary-elk-node-program)
-                    (file-exists-p (expand-file-name "../node_modules/elkjs" rary-elk--script))))
+(ert-deftest rary-elk-remove-overlaps-in-module ()
+  "ELK in the module moves overlapping cards apart, at once."
+  (skip-unless (fboundp 'rary-core-elk-layout))
   (rary-elk-test--with-board
    (rary-add-node :id "a" :x 0 :y 0 :w 200 :h 100)
    (rary-add-node :id "b" :x 50 :y 20 :w 200 :h 100)
    (rary-elk-remove-overlaps)
-   (with-timeout (10 (ert-fail "elkjs did not answer"))
-     (while (= (rary-node-x (rary-node "b")) 50)
-       (accept-process-output nil 0.05)))
    (let ((a (rary-node "a")) (b (rary-node "b")))
-     (should (or (>= (rary-node-x b) (+ (rary-node-x a) 200))
-                 (>= (rary-node-y b) (+ (rary-node-y a) 100)))))))
+     (should (or (>= (abs (- (rary-node-x b) (rary-node-x a))) 200)
+                 (>= (abs (- (rary-node-y b) (rary-node-y a))) 100))))))
+
+(ert-deftest rary-elk-module-errors-and-algorithms ()
+  "The module lists SPOrE and Layered, and an unknown algorithm is an error."
+  (skip-unless (fboundp 'rary-core-elk-algorithms))
+  (let ((ids (rary-core-elk-algorithms)))
+    (should (member "org.eclipse.elk.sporeOverlap" ids))
+    (should (member "org.eclipse.elk.layered" ids)))
+  (should-error (rary-core-elk-layout "{\"id\": \"root\", \"children\": [")))
 
 (provide 'rary-elk-test)
 

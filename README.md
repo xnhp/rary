@@ -59,6 +59,7 @@ and checks its SHA-256 sum. No Emacs with canvas yet: see
 - [Dark themes](#dark-themes)
 - [Appearance and background](#appearance-and-background)
 - [Auto layout](#auto-layout)
+- [ELK layouts](#elk-layouts)
 - [Showcase](#showcase)
 - [Build your own tool](#build-your-own-tool)
 - [Development](#development)
@@ -2108,6 +2109,37 @@ pass, which removes the overlaps, is in the module too. With an older
 module without the layout functions, the same steps run in Emacs Lisp
 (good to about 150 nodes).
 
+## ELK layouts
+
+`rary-elk.el` lays out the selected nodes with an algorithm of the
+[Eclipse Layout Kernel](https://eclipse.dev/elk/) (ELK). It runs in
+the module, by [elk-layout](https://github.com/openedges/elk-rs), the
+Rust port of ELK. No Node.js and no other process.
+
+- `M-x rary-elk-remove-overlaps` pushes the cards apart until no two
+  overlap, and keeps their arrangement (ELK SPOrE overlap removal).
+- `M-x rary-elk-layered` places the cards in layers from left to
+  right along their edges (ELK Layered).
+- `M-x rary-elk-pack` packs the cards into rows (ELK Rectangle
+  Packing).
+- `M-x rary-elk-layout` asks for any algorithm of the module. From
+  Lisp, `(rary-elk-layout ALGORITHM &optional NODE-IDS OPTIONS)` takes
+  the ELK options as an alist, such as
+  `'(("elk.direction" . "DOWN"))`.
+
+With two or more selected nodes, only the selected nodes take part.
+Else all nodes do. The other nodes do not move, and the layout does
+not see them. A group moves as one block, as in `rary-layout`. The
+selection keeps its center. The cards glide to their places, and the
+layout is one undo step.
+
+The call waits for the layout. SPOrE takes about 0.3 s for 200
+heavily overlapping cards on the test machine, Layered about 10 ms for
+200 cards with 250 edges. A few cards take a few milliseconds. The
+module gets the graph as the ELK JSON of elkjs
+(`rary-core-elk-layout`, see
+[docs/module-api.md](docs/module-api.md), "ELK layouts").
+
 ## Showcase
 
 `M-x rary-showcase` (or `make showcase`) plays a film of about 50
@@ -2397,7 +2429,7 @@ set. Only a pgtk frame can follow the keys: elsewhere the start returns nil.
 | Toolbar | `(rary-set-toolbar PLACE BUTTONS)`, `(rary-update-toolbar-button KEY &rest PLIST)`, `(rary-toolbar)`, `rary-toolbar-functions` |
 | Pointer | `rary-hover-functions`, `(rary-hovered)`, `rary-drop-functions`, `rary-pointer-move-functions` |
 | Visual feedback | `(rary-fx-tween KEY TO SECONDS &optional EASE FROM DELAY DONE)`, `(rary-fx-value KEY)`, `rary-node-enter-functions`, `rary-delete-functions`, `rary-fx`, `rary-hover-focus`, `rary-fx-focus-delay`, `rary-fx-durations` |
-| Animation and layout | `(rary-fade-node ID FROM TO &optional SECONDS)`, `(rary-run-animation KEY FN)`, `(rary-stop-animation KEY &optional FINISH)`, `(rary-run-transition KIND &rest PROPS)`, `(rary-transition-active-p)`, `(rary-stop-transition)`, `(rary-layout &optional NODE-IDS)`, `rary-animate`, `rary-ambient-fps` |
+| Animation and layout | `(rary-fade-node ID FROM TO &optional SECONDS)`, `(rary-run-animation KEY FN)`, `(rary-stop-animation KEY &optional FINISH)`, `(rary-run-transition KIND &rest PROPS)`, `(rary-transition-active-p)`, `(rary-stop-transition)`, `(rary-layout &optional NODE-IDS)`, `(rary-elk-layout ALGORITHM &optional NODE-IDS OPTIONS)`, `(rary-elk-remove-overlaps &optional NODE-IDS)`, `(rary-elk-layered &optional NODE-IDS)`, `(rary-elk-pack &optional NODE-IDS)`, `rary-animate`, `rary-ambient-fps` |
 | Film guide (`rary-guide`) | `(rary-guide-move TARGET &optional SECONDS THEN)`, `(rary-guide-click TARGET &optional THEN)`, `(rary-guide-drag FROM TO SECONDS &optional STEP-FN THEN)`, `(rary-guide-keys KEYS &optional THEN)`, `(rary-guide-say TEXT)`, `(rary-guide-progress STEP COUNT &optional PAUSED HINT)`, `(rary-guide-unframe)`, `(rary-guide-hide)`, `(rary-guide-busy-p)`, `rary-guide-bottom-margin`, `rary-guide-move-time` |
 | Undo | `(rary-undo)`, `(rary-redo)`, `(rary-undo-group &rest BODY)`, `(rary-record-undo ENTRY)`, `(rary-last-undo-step)`, `rary-inhibit-undo`, `rary-undo-limit` |
 | Hooks and options | `rary-change-functions`, `rary-inhibit-change-hooks`, `rary-selection-changed-hook`, `rary-node-activate-functions`, `rary-node-click-functions`, `rary-format-functions`, `(rary-format-plain NODE)`, `rary-new-node-function`, `rary-theme-function`, `(rary-theme)`, `(rary-theme-from-colors BG FG SHADOW SELECTION &optional FONT)`, `rary-text-face`, `rary-text-code-face`, `rary-text-inline-code-face`, `rary-exact-colors`, `rary-full-redraw`, `rary-show-dirty` |
@@ -2684,6 +2716,8 @@ contract between Emacs Lisp and the module is in
   MonadicSheep show what the canvas can do.
 - Cairo, Pango, resvg and the gtk-rs crates: they draw the board and
   its images.
+- [elk-layout](https://github.com/openedges/elk-rs), the Rust port of
+  the Eclipse Layout Kernel: the ELK layouts of `rary-elk.el`.
 
 ## License
 

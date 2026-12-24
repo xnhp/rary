@@ -15,6 +15,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "2cb931c189b85683d69a5cfad41d4d418671e1ac413dd209f3f2fc31e3cfd902"
 
 [[package]]
+name = "ar_archive_writer"
+version = "0.5.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "523e5e187fff36fcb8d1d19ccf0ca4ca43ec3d158316057f66dc6f72716bc5ec"
+dependencies = [
+ "object",
+]
+
+[[package]]
 name = "arrayref"
 version = "0.3.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -65,6 +74,16 @@ dependencies = [
  "glib-sys",
  "libc",
  "system-deps",
+]
+
+[[package]]
+name = "cc"
+version = "1.15.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "6bcc41d6ea6a5a81790848dd0b869637a838ca83a3947105d9d9e415cb25f915"
+dependencies = [
+ "find-msvc-tools",
+ "shlex",
 ]
 
 [[package]]
@@ -165,6 +184,31 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f678cf4a922c215c63e0de95eb1ff08a958a81d47e485cf9da1e27bf6305cfa5"
 
 [[package]]
+name = "elk-layout"
+version = "0.12.7"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "32fa9f857a4fb06096b45054bcf1f862103c5298f0295cbd810d0499acf8641c"
+dependencies = [
+ "org-eclipse-elk-alg-common",
+ "org-eclipse-elk-alg-disco",
+ "org-eclipse-elk-alg-force",
+ "org-eclipse-elk-alg-graphviz-dot",
+ "org-eclipse-elk-alg-graphviz-layouter",
+ "org-eclipse-elk-alg-layered",
+ "org-eclipse-elk-alg-libavoid",
+ "org-eclipse-elk-alg-mrtree",
+ "org-eclipse-elk-alg-radial",
+ "org-eclipse-elk-alg-rectpacking",
+ "org-eclipse-elk-alg-spore",
+ "org-eclipse-elk-alg-topdownpacking",
+ "org-eclipse-elk-alg-vertiflex",
+ "org-eclipse-elk-conn-gmf",
+ "org-eclipse-elk-core",
+ "org-eclipse-elk-graph",
+ "org-eclipse-elk-graph-json",
+]
+
+[[package]]
 name = "emacs"
 version = "0.23.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -219,6 +263,12 @@ checksum = "1e6853b52649d4ac5c0bd02320cddc5ba956bdb407c4b75a2c6b75bf51500f8c"
 dependencies = [
  "simd-adler32",
 ]
+
+[[package]]
+name = "find-msvc-tools"
+version = "0.1.18"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "4bdf85a5bc8b49a7a104626cda0d7687a65acf630529b5486b88f92a0d1160c1"
 
 [[package]]
 name = "flate2"
@@ -423,6 +473,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "itoa"
+version = "1.0.19"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "3bd1574e617a9a6c1f8f8181bd7e841e1f20e4277607ef28945765188d6284d4"
+
+[[package]]
+name = "json5"
+version = "0.4.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "96b0db21af676c1ce64250b5f40f3ce2cf27e4e47cb91ed91eb6fe9350b430c1"
+dependencies = [
+ "pest",
+ "pest_derive",
+ "serde",
+]
+
+[[package]]
 name = "kurbo"
 version = "0.13.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -439,6 +506,15 @@ name = "libc"
 version = "0.2.191"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "65cd87c9a6d60536580b316ad985726104730a5151c99845f2490428ef91240a"
+
+[[package]]
+name = "lock_api"
+version = "0.4.14"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "224399e74b87b5f3557511d98dff8b14089b3dadafcab6bb93eab67d3aace965"
+dependencies = [
+ "scopeguard",
+]
 
 [[package]]
 name = "log"
@@ -479,6 +555,215 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "071dfc062690e90b734c0b2273ce72ad0ffa95f0c74596bc250dcfd960262841"
 dependencies = [
  "autocfg",
+]
+
+[[package]]
+name = "object"
+version = "0.39.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "2e5a6c098c7a3b6547378093f5cc30bc54fd361ce711e05293a5cc589562739b"
+dependencies = [
+ "memchr",
+]
+
+[[package]]
+name = "org-eclipse-elk-alg-common"
+version = "0.12.7"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b2a73d056c9f2c6086682dcd8b93e5d756b87d3d47513e21ea8fc12700ba7c0c"
+dependencies = [
+ "org-eclipse-elk-core",
+ "org-eclipse-elk-graph",
+ "rustc-hash",
+]
+
+[[package]]
+name = "org-eclipse-elk-alg-disco"
+version = "0.12.7"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "c967b4ffeffa662f3fb74eae0978dcee95f0bb76fef9dd2e48b8c72705e07e67"
+dependencies = [
+ "org-eclipse-elk-alg-common",
+ "org-eclipse-elk-core",
+ "org-eclipse-elk-graph",
+]
+
+[[package]]
+name = "org-eclipse-elk-alg-force"
+version = "0.12.7"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "73b3e12f41c9f3fd10738a0ec7c547439a995b77f82f323bd05115d0ba1a5e6e"
+dependencies = [
+ "org-eclipse-elk-alg-common",
+ "org-eclipse-elk-core",
+ "org-eclipse-elk-graph",
+ "rustc-hash",
+]
+
+[[package]]
+name = "org-eclipse-elk-alg-graphviz-dot"
+version = "0.12.7"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ac1fc7d2bcf1dbbd33059d9088ab61a1a57228c3724ffbba921e1ccc5376bd16"
+
+[[package]]
+name = "org-eclipse-elk-alg-graphviz-layouter"
+version = "0.12.7"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "3e536a92e42e7ed7502a0d066b8532a36cf3bfef2b32cd506f24bdf69fb74f3e"
+dependencies = [
+ "org-eclipse-elk-alg-common",
+ "org-eclipse-elk-alg-graphviz-dot",
+ "org-eclipse-elk-core",
+ "org-eclipse-elk-graph",
+]
+
+[[package]]
+name = "org-eclipse-elk-alg-layered"
+version = "0.12.7"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "84f85fae8819e2202dabdadb2dfbfb7b5c249a7a6016506f61e4149b9e293ef0"
+dependencies = [
+ "org-eclipse-elk-alg-common",
+ "org-eclipse-elk-core",
+ "org-eclipse-elk-graph",
+ "rustc-hash",
+ "serde_json",
+]
+
+[[package]]
+name = "org-eclipse-elk-alg-libavoid"
+version = "0.12.7"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "cea719394e4f128ece8e1c2adba2d2bfef150a1fd2cabebb00eda6ba62335707"
+dependencies = [
+ "org-eclipse-elk-alg-common",
+ "org-eclipse-elk-core",
+ "org-eclipse-elk-graph",
+]
+
+[[package]]
+name = "org-eclipse-elk-alg-mrtree"
+version = "0.12.7"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d1a3b9cf5183e7fbe018416094cf2e7c28df3ee31e3888b2952efad5581f5fa5"
+dependencies = [
+ "org-eclipse-elk-alg-common",
+ "org-eclipse-elk-core",
+ "org-eclipse-elk-graph",
+ "rustc-hash",
+ "smallvec",
+]
+
+[[package]]
+name = "org-eclipse-elk-alg-radial"
+version = "0.12.7"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7437aecb623472db7eff6f471f0032de8a8f4e1ad6a0ca5546717c4c25d976dc"
+dependencies = [
+ "org-eclipse-elk-alg-common",
+ "org-eclipse-elk-core",
+ "org-eclipse-elk-graph",
+ "rustc-hash",
+]
+
+[[package]]
+name = "org-eclipse-elk-alg-rectpacking"
+version = "0.12.7"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d44191931724a1354773eade2e08ff17418b464b98cc62d9ebbb2f7d5965311b"
+dependencies = [
+ "org-eclipse-elk-alg-common",
+ "org-eclipse-elk-core",
+ "org-eclipse-elk-graph",
+ "rustc-hash",
+]
+
+[[package]]
+name = "org-eclipse-elk-alg-spore"
+version = "0.12.7"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e636563e15bceeff08dbdd3b5b8e12225ee54e41263b031c6d190f8a3cadb168"
+dependencies = [
+ "org-eclipse-elk-alg-common",
+ "org-eclipse-elk-core",
+ "org-eclipse-elk-graph",
+]
+
+[[package]]
+name = "org-eclipse-elk-alg-topdownpacking"
+version = "0.12.7"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9515eb9ed6686d81978eb4728785e1c194a4cd19caf82478dd15d250cfeaa8d2"
+dependencies = [
+ "org-eclipse-elk-core",
+ "org-eclipse-elk-graph",
+]
+
+[[package]]
+name = "org-eclipse-elk-alg-vertiflex"
+version = "0.12.7"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "45f1cc00770b0cd25804d923694258c0a951dae383120670912973b1b1ea6426"
+dependencies = [
+ "org-eclipse-elk-alg-common",
+ "org-eclipse-elk-core",
+ "org-eclipse-elk-graph",
+]
+
+[[package]]
+name = "org-eclipse-elk-conn-gmf"
+version = "0.12.7"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f37b3015c40edff6ac0b80a867f620bb9964fc40293e25c5eee8d47cfba8a921"
+dependencies = [
+ "org-eclipse-elk-core",
+ "org-eclipse-elk-graph",
+]
+
+[[package]]
+name = "org-eclipse-elk-core"
+version = "0.12.7"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "53c2ade875dbb12a3ae4e3a8d5a3307880ab548d98972fafe7ab5b976f1902f3"
+dependencies = [
+ "org-eclipse-elk-graph",
+]
+
+[[package]]
+name = "org-eclipse-elk-graph"
+version = "0.12.7"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e769e92d797d55b759d056c440e681b7e34a2aba9104e94533b4536b8ec4eb10"
+dependencies = [
+ "parking_lot",
+ "rustc-hash",
+ "stacker",
+]
+
+[[package]]
+name = "org-eclipse-elk-graph-json"
+version = "0.12.7"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "0729bb70a0f489b479eff12c6203b4a02f083136c109197e571553ad18452b9f"
+dependencies = [
+ "json5",
+ "org-eclipse-elk-alg-common",
+ "org-eclipse-elk-alg-disco",
+ "org-eclipse-elk-alg-force",
+ "org-eclipse-elk-alg-layered",
+ "org-eclipse-elk-alg-mrtree",
+ "org-eclipse-elk-alg-radial",
+ "org-eclipse-elk-alg-rectpacking",
+ "org-eclipse-elk-alg-spore",
+ "org-eclipse-elk-alg-topdownpacking",
+ "org-eclipse-elk-alg-vertiflex",
+ "org-eclipse-elk-core",
+ "org-eclipse-elk-graph",
+ "rustc-hash",
+ "serde",
+ "serde_json",
+ "zmij",
 ]
 
 [[package]]
@@ -527,6 +812,82 @@ dependencies = [
  "libc",
  "pango-sys",
  "system-deps",
+]
+
+[[package]]
+name = "parking_lot"
+version = "0.12.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "93857453250e3077bd71ff98b6a65ea6621a19bb0f559a85248955ac12c45a1a"
+dependencies = [
+ "lock_api",
+ "parking_lot_core",
+]
+
+[[package]]
+name = "parking_lot_core"
+version = "0.9.12"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "2621685985a2ebf1c516881c026032ac7deafcda1a2c9b7850dc81e3dfcb64c1"
+dependencies = [
+ "cfg-if",
+ "libc",
+ "redox_syscall",
+ "smallvec",
+ "windows-link",
+]
+
+[[package]]
+name = "pest"
+version = "2.9.7"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "44cf434b793f79ab490e99ae3b2f9acce4ef02cdac3eee541a69de78c1aadd7c"
+dependencies = [
+ "memchr",
+ "pest_stack_guard",
+ "ucd-trie",
+]
+
+[[package]]
+name = "pest_derive"
+version = "2.9.7"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "082f5f21b49230a02b9ee78a8a39d5771fd0ed6dc4d88ecc9fd583cb781e5751"
+dependencies = [
+ "pest",
+ "pest_generator",
+]
+
+[[package]]
+name = "pest_generator"
+version = "2.9.7"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "5e4725db179c5bc5ea719d3312ce518f4b70d368139d630f4c9309d9117a3ac1"
+dependencies = [
+ "pest",
+ "pest_meta",
+ "proc-macro2",
+ "quote",
+ "syn 3.0.10",
+]
+
+[[package]]
+name = "pest_meta"
+version = "2.9.7"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "8363b5d48f0960fc3db68b1c8aa0bdc1a370d465a8c74287172ed5093a4cf293"
+dependencies = [
+ "pest",
+]
+
+[[package]]
+name = "pest_stack_guard"
+version = "1.0.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9ac6154fd4418b8f0b82532c59c26f303f9ca59a64c883e8ce3971fd82733439"
+dependencies = [
+ "psm",
+ "stacker",
 ]
 
 [[package]]
@@ -579,6 +940,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "psm"
+version = "0.1.32"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "4dcd034599e63b970727f70d79e02d62390a4a84f7c6b827c27c46d5ac3fa622"
+dependencies = [
+ "ar_archive_writer",
+ "cc",
+]
+
+[[package]]
 name = "quote"
 version = "1.0.47"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -592,11 +963,22 @@ name = "rary-core"
 version = "0.3.1"
 dependencies = [
  "cairo-rs",
+ "elk-layout",
  "emacs",
  "libc",
  "pango",
  "pangocairo",
  "resvg",
+ "serde_json",
+]
+
+[[package]]
+name = "redox_syscall"
+version = "0.5.18"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ed2bf2547551a7053d6fdfafda3f938979645c44812fbfcda098faae3f1a362d"
+dependencies = [
+ "bitflags",
 ]
 
 [[package]]
@@ -633,23 +1015,63 @@ dependencies = [
 ]
 
 [[package]]
-name = "serde_core"
-version = "1.0.229"
+name = "rustc-hash"
+version = "2.1.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "67dca2c9c51e58a4791a4b1ed58308b39c64224d349a935ab5039aa360942a48"
+checksum = "2af34bff64b5830c0d8e220b4e63492bc310b6abc7a97cd7dd4e28899b98ffbf"
+
+[[package]]
+name = "ryu"
+version = "1.0.23"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9774ba4a74de5f7b1c1451ed6cd5285a32eddb5cccb8cc655a4e50009e06477f"
+
+[[package]]
+name = "scopeguard"
+version = "1.2.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "94143f37725109f92c262ed2cf5e59bce7498c01bcc1502d7b9afe439a4e9f49"
+
+[[package]]
+name = "serde"
+version = "1.0.228"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9a8e94ea7f378bd32cbbd37198a4a91436180c5bb472411e48b5ec2e2124ae9e"
+dependencies = [
+ "serde_core",
+ "serde_derive",
+]
+
+[[package]]
+name = "serde_core"
+version = "1.0.228"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "41d385c7d4ca58e59fc732af25c3983b67ac852c1a25000afe1175de458b67ad"
 dependencies = [
  "serde_derive",
 ]
 
 [[package]]
 name = "serde_derive"
-version = "1.0.229"
+version = "1.0.228"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e7a5d71263a5a7d47b41f6b3f06ba276f10cc18b0931f1799f710578e2309348"
+checksum = "d540f220d3187173da220f885ab66608367b6574e925011a9353e4badda91d79"
 dependencies = [
  "proc-macro2",
  "quote",
- "syn 3.0.10",
+ "syn 2.0.119",
+]
+
+[[package]]
+name = "serde_json"
+version = "1.0.144"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "56177480b00303e689183f110b4e727bb4211d692c62d4fcd16d02be93077d40"
+dependencies = [
+ "itoa",
+ "memchr",
+ "ryu",
+ "serde_core",
 ]
 
 [[package]]
@@ -660,6 +1082,12 @@ checksum = "9c187e0a369471c550af028cba56d4f4fa2a489ad28151ae95a4d340a2a8b782"
 dependencies = [
  "serde_core",
 ]
+
+[[package]]
+name = "shlex"
+version = "2.0.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f8fadd59c855ef2080decdef8ff161eb6661b86933c9d82e5ba29dc602a55aba"
 
 [[package]]
 name = "simd-adler32"
@@ -693,6 +1121,19 @@ name = "smallvec"
 version = "1.16.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3244542535d5de959d90ec55d1b5ff0fd2bb7b1310223907d5f11932847f7b59"
+
+[[package]]
+name = "stacker"
+version = "0.1.25"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "707f49d46706bacf8a2b00d51dace3f9de527c13eec3778f570c411f89e69967"
+dependencies = [
+ "cc",
+ "cfg-if",
+ "libc",
+ "psm",
+ "windows-sys",
+]
 
 [[package]]
 name = "strict-num"
@@ -846,6 +1287,12 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "009dbb7700f11c55ef83aebbe4c0e9cf1f1ac0844bd8d6f00dc38f302026e13a"
 
 [[package]]
+name = "ucd-trie"
+version = "0.1.8"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "8f20bdbfc9915686faa18fb5bbe8b4552778505defbf9f12289beefbc44092a6"
+
+[[package]]
 name = "unicode-ident"
 version = "1.0.27"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -902,3 +1349,9 @@ name = "zlib-rs"
 version = "0.6.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "aa76918995d776d9dd34d371030be228d021137449771493d56e29f77e4148ac"
+
+[[package]]
+name = "zmij"
+version = "1.0.23"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "29666d0abbfad1e3dc4dcf6144730dd3a3ab225bbbdac83319345b1b44ccfc1b"

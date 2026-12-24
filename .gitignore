@@ -4,4 +4,3 @@ out/
 *.elc
 bench-emacs.txt
 bench-film.txt
-elk/node_modules/

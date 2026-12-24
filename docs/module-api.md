@@ -1164,6 +1164,24 @@ each frame. A board has at most one layout.
   layout`, a grid start with a chain and a link from I to I + 40): 0.1 ms
   for 150 nodes, 0.5 ms for 500, 3.9 ms for 2000, 13.6 ms for 5000.
 
+## ELK layouts
+
+The layouts of `rary-elk.el` run in the module, by the crate
+`elk-layout`, the Rust port of the Eclipse Layout Kernel. The graph is
+the ELK JSON graph of elkjs, in and out. The functions need no board.
+
+| Function | Effect |
+|---|---|
+| `(rary-core-elk-layout GRAPH)` | Lay out GRAPH, an ELK JSON graph as a string, and return the laid-out graph as a JSON string. The algorithm and its options are the `layoutOptions` of GRAPH, such as `"elk.algorithm": "org.eclipse.elk.sporeOverlap"`. A graph that is not valid JSON, an unknown algorithm or a failed layout is an error with the message of ELK. The call returns when the layout is done. |
+| `(rary-core-elk-algorithms)` | The IDs of the ELK algorithms, a list of strings such as `"org.eclipse.elk.layered"`. |
+
+- The children of GRAPH have `x`, `y`, `width` and `height`, the edges
+  `sources` and `targets`. SPOrE and the interactive strategies take
+  the given `x` and `y` as the start. The result is shifted to the
+  origin plus `elk.padding`.
+- A failed layout also prints the panic of ELK on the standard error
+  of Emacs.
+
 ## Keys
 
 Emacs gives no key release to Lisp, and the key repeat of the system

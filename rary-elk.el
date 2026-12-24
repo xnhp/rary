@@ -5,8 +5,11 @@
 ;;; Commentary:
 
 ;; Lay out the selected nodes of a board with an algorithm of the
-;; Eclipse Layout Kernel (ELK, https://eclipse.dev/elk/), run by elkjs
-;; in a Node.js process.  `make elk' installs elkjs into elk/.
+;; Eclipse Layout Kernel (ELK, https://eclipse.dev/elk/).  The layout
+;; runs in the module, by elk-layout, the Rust port of ELK
+;; (https://github.com/openedges/elk-rs), with the ELK JSON graph of
+;; elkjs.  The call waits for the layout: a few cards take a few
+;; milliseconds, SPOrE on 200 overlapping cards about 0.3 s.
 ;;
 ;; - `rary-elk-remove-overlaps' pushes the selected cards apart until no
 ;;   two overlap and keeps their arrangement (ELK SPOrE overlap removal).
@@ -14,7 +17,9 @@
 ;;   edges (ELK Layered).
 ;; - `rary-elk-pack' packs the selected cards into rows (ELK Rectangle
 ;;   Packing).
-;; - `rary-elk-layout' runs any ELK algorithm with any options.
+;; - `rary-elk-layout' runs any ELK algorithm with any options;
+;;   interactively, it offers the algorithms of the module
+;;   (`rary-core-elk-algorithms').
 ;;
 ;; Only the selected nodes take part (all nodes when less than two are
 ;; selected); the other nodes do not move and the layout does not see
@@ -29,22 +34,27 @@
 (require 'rary)
 
 (declare-function rary-core-move-node "rary-core" (board id x y))
+(declare-function rary-core-elk-layout "rary-core" (graph))
+(declare-function rary-core-elk-algorithms "rary-core" ())
 
 (defgroup rary-elk nil
   "ELK layouts on rary boards."
   :group 'rary)
 
-(defcustom rary-elk-node-program "node"
-  "The Node.js program that runs elkjs."
-  :type 'string)
-
 (defcustom rary-elk-glide-seconds 0.5
   "Seconds the cards take to glide to their places after an ELK layout."
   :type 'number)
 
-(defconst rary-elk--script
-  (expand-file-name "elk/layout.mjs" (file-name-directory (or load-file-name buffer-file-name)))
-  "The script that reads an ELK JSON graph on stdin and writes its layout.")
+(defun rary-elk--check-module ()
+  "Signal a `user-error' when the module has no ELK layouts."
+  (unless (fboundp 'rary-core-elk-layout)
+    (user-error "The rary-core module has no ELK layouts.  Run M-x rary-build-module")))
+
+(defun rary-elk--run (graph)
+  "Lay out GRAPH, an ELK JSON graph as an alist, in the module.
+Return the graph that ELK returned, as an alist."
+  (rary-elk--check-module)
+  (json-parse-string (rary-core-elk-layout (json-encode graph)) :object-type 'alist))
 
 (defun rary-elk--items (node-ids)
   "Return the vector of nodes of an ELK layout of NODE-IDS.
@@ -60,7 +70,7 @@ two items, or between members of two blocks, is an edge of the graph."
         (n 0)
         edges)
     ;; The ELK ID of an item is its index: the ID of a block has a NUL,
-    ;; which `json-parse-buffer' refuses.
+    ;; which `json-parse-string' refuses.
     (cl-loop for node across items
              for i from 0
              do (puthash (rary-node-id node) (number-to-string i) owner)
@@ -183,50 +193,18 @@ the selection keeps its center."
 ALGORITHM is an ELK algorithm ID such as \"org.eclipse.elk.layered\".
 OPTIONS is an alist of ELK option names and values (strings, numbers
 or booleans).  Without NODE-IDS (interactively: when less than two
-nodes are selected), all nodes take part.  The layout runs in a Node.js
-process; the cards glide to their places when it is done."
-  (interactive (list (completing-read "ELK algorithm: "
-                                      '("org.eclipse.elk.sporeOverlap"
-                                        "org.eclipse.elk.sporeCompaction"
-                                        "org.eclipse.elk.layered"
-                                        "org.eclipse.elk.mrtree"
-                                        "org.eclipse.elk.radial"
-                                        "org.eclipse.elk.force"
-                                        "org.eclipse.elk.stress"
-                                        "org.eclipse.elk.rectpacking"
-                                        "org.eclipse.elk.disco"))
-                     (and (cdr (rary-selected-nodes)) (rary-selected-nodes))))
+nodes are selected), all nodes take part.  The layout runs in the
+module, then the cards glide to their places."
+  (interactive (progn
+                 (rary-elk--check-module)
+                 (list (completing-read "ELK algorithm: " (rary-core-elk-algorithms) nil t)
+                       (and (cdr (rary-selected-nodes)) (rary-selected-nodes)))))
   (rary--check)
-  (unless (file-exists-p (expand-file-name "../node_modules/elkjs" rary-elk--script))
-    (user-error "elkjs is missing: run make elk in %s"
-                (file-name-directory (directory-file-name (file-name-directory rary-elk--script)))))
-  (let* ((items (rary-elk--items node-ids))
-         (board (current-buffer))
-         (out (generate-new-buffer " *rary-elk*"))
-         (proc (make-process
-                :name "rary-elk" :buffer out :noquery t
-                :connection-type 'pipe
-                :command (list rary-elk-node-program rary-elk--script)
-                :stderr (get-buffer-create " *rary-elk-stderr*")
-                :sentinel
-                (lambda (p _event)
-                  (unless (process-live-p p)
-                    (unwind-protect
-                        (if (/= (process-exit-status p) 0)
-                            (message "ELK layout failed: %s"
-                                     (with-current-buffer " *rary-elk-stderr*"
-                                       (string-trim (buffer-string))))
-                          (let ((result (with-current-buffer out
-                                          (goto-char (point-min))
-                                          (json-parse-buffer :object-type 'alist))))
-                            (when (buffer-live-p board)
-                              (with-current-buffer board
-                                (rary-elk--glide items (rary-elk--targets items result))))))
-                      (kill-buffer out)))))))
+  (let ((items (rary-elk--items node-ids)))
     (when (< (length items) 2)
       (user-error "Nothing to lay out"))
-    (process-send-string proc (json-encode (rary-elk--graph items algorithm options)))
-    (process-send-eof proc)))
+    (rary-elk--glide items (rary-elk--targets
+                            items (rary-elk--run (rary-elk--graph items algorithm options))))))
 
 (defun rary-elk-remove-overlaps (&optional node-ids)
   "Push NODE-IDS apart until no two overlap, and keep their arrangement.

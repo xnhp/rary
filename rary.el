@@ -5140,6 +5140,9 @@ Keys:
   \\[rary-zoom-out] move the view with a short animation.
 - \\[rary-layout] places the nodes with a force-directed layout.  Any input
   stops it.  \\[rary-undo] puts all nodes back.
+- \\[rary-elk-remove-overlaps] removes overlaps, \\[rary-elk-layered] places the nodes in layers along their
+  edges, \\[rary-elk-pack] packs them in rows and \\[rary-elk-layout] runs any ELK layout
+  (`rary-elk').
 - \\[rary-search] searches the title and the text of the nodes as you type
   and selects the match (\\[rary-search-backward] from the last match).  With
   `rary-echo-selection', the echo area tells the selected node.
@@ -5194,10 +5197,11 @@ nodes fade in.  Set `rary-animate' to nil to turn them off.
   (add-hook 'after-change-major-mode-hook #'rary--sync-toolbar nil t)
   ;; Hover, enter and leave effects (see `rary-fx').
   (require 'rary-fx)
-  ;; The action bar, images and groups.
+  ;; The action bar, images, groups and the ELK layouts.
   (require 'rary-actions)
   (require 'rary-image)
   (require 'rary-group)
+  (require 'rary-elk)
   ;; Panels, the board title and the empty hint.
   (require 'rary-panel))
 

@@ -384,6 +384,10 @@ On a board:
 | `m` | Show or hide the minimap. |
 | `T` | Switch the board between the light and the dark appearance. |
 | `L` | Lay out the nodes (the selected nodes when two or more are selected). |
+| `O` | Push overlapping cards apart, keep their arrangement (the selected nodes when two or more are selected). See [ELK layouts](#elk-layouts). |
+| `H` | Place the nodes in layers from left to right along their edges (the same nodes). |
+| `P` | Pack the nodes into rows (the same nodes). |
+| `A` | Lay out the nodes with any ELK algorithm, asked for in the minibuffer (the same nodes). |
 | `C-x h` | Select all nodes. |
 | `C-g`, `<escape>` | Clear the selection. |
 | `C-/`, `C-_`, `C-x u` | Undo. |
@@ -395,7 +399,7 @@ On a board:
 | `q` | Bury the board buffer. |
 | `C-x C-s`, `C-x C-w`, `M-x revert-buffer` | Save, save as, read again (board files). |
 
-The keys `o`, `C-c C-o`, `C-c C-f`, `C-c C-j` and `g` come from `rary-text`. `G` comes from `rary-group`. A note graph board and an agenda board add their own keys: see [Org boards](#org-boards).
+The keys `o`, `C-c C-o`, `C-c C-f`, `C-c C-j` and `g` come from `rary-text`. `G` comes from `rary-group`. `O`, `H`, `P` and `A` come from `rary-elk`. A note graph board and an agenda board add their own keys: see [Org boards](#org-boards).
 
 The mouse pointer shows what a press does at its place:
 
@@ -578,7 +582,9 @@ menu for the selection, at the selected node.
 
 - Node: Edit, Edit in side window, Edit at the bottom, Rename..., Link
   to a new node, Color, Copy, Cut, Duplicate, Group, Delete, Zoom to
-  node, Bring to front, Fit height to text. A node with a
+  node, Bring to front, Fit height to text. With two or more
+  selected nodes, the submenu Layout lays out the selection (as on the
+  background). A node with a
   source adds Visit source and Detach from source. A click on a link
   adds Follow link. A group adds Ungroup and Select members. An image
   node adds View image and Replace image.... A card with its
@@ -587,8 +593,9 @@ menu for the selection, at the selected node.
   Delete.
 - Background: New node here, Paste here (nodes, or an image of the
   clipboard), Paste text as node, Add Org heading here..., Add file
-  here..., Insert image..., New group, Select all, Fit view, Lay out,
-  Minimap (a toggle), Appearance (Auto, Light, Dark), Background
+  here..., Insert image..., New group, Select all, Fit view, Layout
+  (Force layout, Remove overlaps, Layers along edges, Pack in rows, ELK
+  layout...), Minimap (a toggle), Appearance (Auto, Light, Dark), Background
   (Color, Pattern), Undo, Redo. With `rary-live` loaded, the
   submenu Live adds live nodes.
 
@@ -2116,13 +2123,14 @@ module without the layout functions, the same steps run in Emacs Lisp
 the module, by [elk-layout](https://github.com/openedges/elk-rs), the
 Rust port of ELK. No Node.js and no other process.
 
-- `M-x rary-elk-remove-overlaps` pushes the cards apart until no two
-  overlap, and keeps their arrangement (ELK SPOrE overlap removal).
-- `M-x rary-elk-layered` places the cards in layers from left to
+- `O` (`M-x rary-elk-remove-overlaps`) pushes overlapping cards
+  apart, and keeps their arrangement (ELK SPOrE overlap removal).
+  SPOrE may now and then leave two cards overlapping.
+- `H` (`M-x rary-elk-layered`) places the cards in layers from left to
   right along their edges (ELK Layered).
-- `M-x rary-elk-pack` packs the cards into rows (ELK Rectangle
+- `P` (`M-x rary-elk-pack`) packs the cards into rows (ELK Rectangle
   Packing).
-- `M-x rary-elk-layout` asks for any algorithm of the module. From
+- `A` (`M-x rary-elk-layout`) asks for any algorithm of the module. From
   Lisp, `(rary-elk-layout ALGORITHM &optional NODE-IDS OPTIONS)` takes
   the ELK options as an alist, such as
   `'(("elk.direction" . "DOWN"))`.
@@ -2132,6 +2140,11 @@ Else all nodes do. The other nodes do not move, and the layout does
 not see them. A group moves as one block, as in `rary-layout`. The
 selection keeps its center. The cards glide to their places, and the
 layout is one undo step.
+
+The context menu has the submenu Layout with these commands and
+`rary-layout`: on the background, in the place of Lay out, and on a
+node of a selection of two or more nodes. `rary-mode` loads
+`rary-elk.el`.
 
 The call waits for the layout. SPOrE takes about 0.3 s for 200
 heavily overlapping cards on the test machine, Layered about 10 ms for

@@ -11,13 +11,14 @@
 ;; elkjs.  The call waits for the layout: a few cards take a few
 ;; milliseconds, SPOrE on 200 overlapping cards about 0.3 s.
 ;;
-;; - `rary-elk-remove-overlaps' pushes the selected cards apart until no
-;;   two overlap and keeps their arrangement (ELK SPOrE overlap removal).
-;; - `rary-elk-layered' places the selected cards in layers along their
-;;   edges (ELK Layered).
-;; - `rary-elk-pack' packs the selected cards into rows (ELK Rectangle
-;;   Packing).
-;; - `rary-elk-layout' runs any ELK algorithm with any options;
+;; - `rary-elk-remove-overlaps' (O) pushes overlapping cards apart and
+;;   keeps their arrangement (ELK SPOrE overlap removal).  SPOrE may
+;;   now and then leave two cards overlapping.
+;; - `rary-elk-layered' (H) places the selected cards in layers along
+;;   their edges (ELK Layered).
+;; - `rary-elk-pack' (P) packs the selected cards into rows (ELK
+;;   Rectangle Packing).
+;; - `rary-elk-layout' (A) runs any ELK algorithm with any options;
 ;;   interactively, it offers the algorithms of the module
 ;;   (`rary-core-elk-algorithms').
 ;;
@@ -26,6 +27,10 @@
 ;; them.  A group moves as one block, as in `rary-layout'.  The result
 ;; keeps the center of the selection where it was.  The cards glide to
 ;; their places, and the layout is one undo step.
+;;
+;; The context menu of the background and of a selection of two or more
+;; nodes has a Layout submenu with these commands and `rary-layout'.
+;; `rary-mode' loads this file.
 
 ;;; Code:
 
@@ -207,10 +212,11 @@ module, then the cards glide to their places."
                             items (rary-elk--run (rary-elk--graph items algorithm options))))))
 
 (defun rary-elk-remove-overlaps (&optional node-ids)
-  "Push NODE-IDS apart until no two overlap, and keep their arrangement.
+  "Push overlapping NODE-IDS apart, and keep their arrangement.
 ELK SPOrE overlap removal grows a tree over the cards and moves them
-only as far as needed.  Interactively, the selected nodes, or all
-nodes when less than two are selected."
+only as far as needed.  It may now and then leave two cards
+overlapping.  Interactively, the selected nodes, or all nodes when
+less than two are selected."
   (interactive (list (and (cdr (rary-selected-nodes)) (rary-selected-nodes))))
   (rary-elk-layout "org.eclipse.elk.sporeOverlap" node-ids
                    `(("elk.spacing.nodeNode" . ,rary--layout-gap))))
@@ -232,6 +238,48 @@ selected."
   (interactive (list (and (cdr (rary-selected-nodes)) (rary-selected-nodes))))
   (rary-elk-layout "org.eclipse.elk.rectpacking" node-ids
                    `(("elk.spacing.nodeNode" . ,rary--layout-gap))))
+
+;;; Menu and keys
+
+(defun rary-elk--layout-menu ()
+  "Return the Layout submenu: `rary-layout' and the ELK layouts."
+  (let ((map (make-sparse-keymap "Layout"))
+        (elk '(fboundp 'rary-core-elk-layout)))
+    (define-key-after map [rary-layout] '(menu-item "Force layout" rary-layout))
+    (define-key-after map [rary-elk-remove-overlaps]
+      `(menu-item "Remove overlaps" rary-elk-remove-overlaps :enable ,elk))
+    (define-key-after map [rary-elk-layered]
+      `(menu-item "Layers along edges" rary-elk-layered :enable ,elk))
+    (define-key-after map [rary-elk-pack]
+      `(menu-item "Pack in rows" rary-elk-pack :enable ,elk))
+    (define-key-after map [rary-elk-layout]
+      `(menu-item "ELK layout..." rary-elk-layout :enable ,elk))
+    map))
+
+(defun rary-elk--context-menu (menu hit _x _y)
+  "Add the Layout submenu to the context MENU of HIT.
+On the background, it takes the place of the Lay out item and acts on
+all nodes, or on the selection of two or more nodes.  On a node of a
+selection of two or more nodes, it acts on the selection.  A function
+of `rary-context-menu-functions'."
+  (pcase hit
+    (`(node . ,_)
+     (when (cdr (rary-selected-nodes))
+       (define-key-after menu [rary-elk-layout-menu]
+         `(menu-item "Layout" ,(rary-elk--layout-menu)))))
+    ('nil
+     (let ((item `(menu-item "Layout" ,(rary-elk--layout-menu) :enable (and rary--order t))))
+       (if (lookup-key menu [layout])
+           (define-key menu [layout] item)
+         (define-key-after menu [layout] item)))))
+  menu)
+
+(keymap-set rary-mode-map "O" #'rary-elk-remove-overlaps)
+(keymap-set rary-mode-map "H" #'rary-elk-layered)
+(keymap-set rary-mode-map "P" #'rary-elk-pack)
+(keymap-set rary-mode-map "A" #'rary-elk-layout)
+
+(add-hook 'rary-context-menu-functions #'rary-elk--context-menu)
 
 (provide 'rary-elk)
 

@@ -5,8 +5,9 @@
 ;;; Commentary:
 
 ;; Run with `make test'.  The graph that `rary-elk-layout' gives to
-;; ELK and the motion of its result; the last two tests run ELK in the
-;; module and are skipped with a module without ELK layouts.
+;; ELK and the motion of its result; two tests run ELK in the module
+;; and are skipped with a module without ELK layouts.  Then the keys
+;; and the Layout submenu of the context menu.
 
 ;;; Code:
 
@@ -95,6 +96,60 @@
     (should (member "org.eclipse.elk.sporeOverlap" ids))
     (should (member "org.eclipse.elk.layered" ids)))
   (should-error (rary-core-elk-layout "{\"id\": \"root\", \"children\": [")))
+
+;;; Menu and keys
+
+(defconst rary-elk-test--commands
+  '(rary-layout rary-elk-remove-overlaps rary-elk-layered rary-elk-pack rary-elk-layout)
+  "The commands of the Layout submenu, in order.")
+
+(defun rary-elk-test--layout-commands (menu)
+  "Return the commands of the Layout submenu of MENU, or nil without one."
+  (let (layout)
+    (map-keymap (lambda (_key item)
+                  (when (and (eq (car-safe item) 'menu-item) (equal (nth 1 item) "Layout"))
+                    (setq layout (nth 2 item))))
+                menu)
+    (when layout
+      (let (commands)
+        (map-keymap (lambda (_key item)
+                      (when (eq (car-safe item) 'menu-item)
+                        (push (nth 2 item) commands)))
+                    layout)
+        (nreverse commands)))))
+
+(ert-deftest rary-elk-keys ()
+  "The board keys run the ELK layouts, and L still runs `rary-layout'."
+  (should (eq (keymap-lookup rary-mode-map "O") #'rary-elk-remove-overlaps))
+  (should (eq (keymap-lookup rary-mode-map "H") #'rary-elk-layered))
+  (should (eq (keymap-lookup rary-mode-map "P") #'rary-elk-pack))
+  (should (eq (keymap-lookup rary-mode-map "A") #'rary-elk-layout))
+  (should (eq (keymap-lookup rary-mode-map "L") #'rary-layout))
+  (should (eq (keymap-lookup rary-mode-map "G") #'rary-group)))
+
+(ert-deftest rary-elk-context-menu ()
+  "The Layout submenu replaces Lay out on the background and is on a multi-selection."
+  (rary-elk-test--with-board
+   (rary-add-node :id "a" :x 0 :y 0)
+   (rary-add-node :id "b" :x 50 :y 20)
+   (let ((menu (rary-context-menu nil 0 0)))
+     (should (equal (rary-elk-test--layout-commands menu) rary-elk-test--commands))
+     ;; The submenu is at the place of the Lay out item, which is gone.
+     (should (equal (nth 2 (assq 'layout (cdr menu))) "Layout"))
+     (let (names)
+       (map-keymap (lambda (_key item)
+                     (when (eq (car-safe item) 'menu-item) (push (nth 1 item) names)))
+                   menu)
+       (should-not (member "Lay out" names))))
+   ;; One selected node: no Layout, which would lay out all nodes.
+   (rary-select '("a"))
+   (should-not (rary-elk-test--layout-commands (rary-context-menu '(node "a" body) 0 0)))
+   (rary-select '("a" "b"))
+   (should (equal (rary-elk-test--layout-commands (rary-context-menu '(node "a" body) 0 0))
+                  rary-elk-test--commands))
+   ;; An edge has no Layout.
+   (should-not (rary-elk-test--layout-commands
+                (rary-context-menu (list 'edge (rary-add-edge "a" "b")) 0 0)))))
 
 (provide 'rary-elk-test)
 

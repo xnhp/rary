@@ -1,0 +1,9 @@
+{
+  "name": "rary-elk",
+  "private": true,
+  "type": "module",
+  "description": "elkjs for rary-elk.el",
+  "dependencies": {
+    "elkjs": "0.12.2"
+  }
+}

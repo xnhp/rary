@@ -3,7 +3,7 @@
 EMACS ?= $(firstword $(wildcard $(HOME)/apps/emacs-canvas/bin/emacs $(HOME)/.local/opt/emacs-canvas/bin/emacs) emacs)
 CARGO = CARGO_BUILD_JOBS=4 nice -n 10 cargo
 
-.PHONY: build test bench-render demo bench showcase install check bench-film
+.PHONY: build test bench-render demo bench showcase install check bench-film elk
 
 build:
 	$(CARGO) build --release
@@ -59,6 +59,10 @@ example-mindmap example-deps example-flow: build
 
 install:
 	scripts/install.sh
+
+# elkjs for rary-elk.el, in elk/node_modules.
+elk:
+	cd elk && npm install --no-audit --no-fund
 
 # Run the tests, byte-compile with warnings as errors, look for the em
 # dash.  The compilation does not load the module, as after a package

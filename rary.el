@@ -1237,10 +1237,11 @@ As `color-lighten-name', also without a display for an RGB spec."
 BACKGROUND and FOREGROUND are the colors of the page and its text,
 SHADOW of muted text, SELECTION of a selection, each a color name or
 \"#RRGGBB\"; RGB specs need no graphic display.  The other colors of
-the vector are derived from them, as `rary-theme' does from the faces.  FONT is a font name such as
-\"Sans 10\"; nil is the family and height of `rary-text-face'.  A
-client with colors of its own, such as a theme in batch Emacs where
-the faces have none, can make the theme of its boards with it."
+the vector are derived from them, as `rary-theme' does from the faces.
+FONT is a font name such as \"Sans 10\"; nil is the family and height
+of `rary-text-face'.  A client with colors of its own, such as a theme
+in batch Emacs where the faces have none, can make the theme of its
+boards with it."
   (let* ((dark (color-dark-p (rary--color-rgb background)))
          ;; AWAY moves a color away from the background, TOWARD moves it nearer.
          (away (lambda (c p) (rary--lighten c (if dark p (- p)))))

@@ -255,7 +255,9 @@ cd rary && git pull && scripts/install.sh
 The script rebuilds Emacs only when the pinned commit changed. After
 an update with package-vc (`M-x package-vc-upgrade`), run
 `M-x rary-build-module` or `M-x rary-install-module` again, then
-restart Emacs.
+restart Emacs. Both commands reload the new module into the running
+Emacs (see `rary-reload-module` under Development), but the Elisp
+files of the update are only loaded at the restart.
 
 ### Remove everything
 
@@ -2465,6 +2467,55 @@ function: a board file cannot name a function to call.
 - `make check`: the tests, a byte-compilation with warnings as errors
   (without the module, as after a package install) and a search for
   the em dash character. The CI runs it on each push.
+
+### Reload the module
+
+`M-x rary-reload-module` loads a rebuilt module into the running
+Emacs, so a change of the Rust code needs no restart. It takes the
+library that cargo built (`target/release/library_core.so`, or under
+`CARGO_TARGET_DIR`), else `rary-core.so` in the package directory;
+with `C-u` it asks for the file. When the file has the content of the
+module that is loaded now (the same SHA-256 checksum), it does
+nothing. `rary-build-module` and `rary-install-module` call it when a
+module is loaded already.
+
+Emacs cannot unload a module, and it does not load the same file
+twice (glibc gives back the loaded library for the same path or
+inode). So rary loads a copy at a new file name, which binds each
+`rary-core-*` function to the new code, and deletes the copy. Each
+reload keeps the old library in memory, a few MB: reload as you work,
+restart now and then.
+
+The module numbers its boards from 1 again, so rary moves each open
+board to a new module board:
+
+1. In each board, it puts the running animations at their end state
+   (a running `rary-layout` ends and moves the nodes) and stops the
+   timers, and it stops the key tracking, all in the old module.
+2. It loads the copy. When the load fails, the old module and the
+   boards stay as they were, and the command signals the error.
+3. In each board, it frees the old board, makes a new one and sends
+   the board state again: the nodes, the edges, the selection, the
+   view, the theme, the toolbar, the minimap, the settings of
+   `rary-set-backdrop`, `rary-set-hud`, `rary-set-hud-style`,
+   `rary-set-decor`, `rary-set-caption-style`,
+   `rary-set-image-label-style` and `rary-set-text-min-px`, the
+   opacity of faded nodes, the popover, and from the files of rary the
+   panel, the toast, the board title, the empty hint, the guide and
+   the hover effects. Then it runs `rary-module-reloaded-hook` in the
+   board buffer.
+4. It starts the key tracking again.
+
+The action bar and the hover look of the buttons come back at the
+next pointer motion. A mode or a client that sends state to the
+module itself, outside the public functions of rary, sends it again
+from `rary-module-reloaded-hook`, where `rary--board` is the new
+board.
+
+When the module API changed (the node vector, new or changed
+`rary-core-*` functions), load the Elisp files of the same commit too,
+else the old Elisp calls the new module in a way it does not know.
+After such a change, a restart is the safe way.
 
 The Makefile finds the Emacs with canvas: the author's build, then
 `~/.local/opt/emacs-canvas`, then `emacs` in the path. Set `EMACS` to

@@ -443,5 +443,14 @@ not count."
   (rary--check)
   (and (assoc 'rary-guide rary--anims) t))
 
+(defun rary-guide--reloaded ()
+  "Send the guide to the new module board.
+This is in `rary-module-reloaded-hook'."
+  (when (or rary-guide--at rary-guide--ripple rary-guide--frame rary-guide--text rary-guide--keys
+            rary-guide--progress)
+    (rary-guide--send)))
+
+(add-hook 'rary-module-reloaded-hook #'rary-guide--reloaded)
+
 (provide 'rary-guide)
 ;;; rary-guide.el ends here

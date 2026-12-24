@@ -43,6 +43,22 @@
     (error (error-message-string err)))
   "Nil when the module `rary-core' is loaded, else the reason why not.")
 
+(defun rary--file-hash (file)
+  "Return the SHA-256 checksum of the content of FILE."
+  (with-temp-buffer
+    (set-buffer-multibyte nil)
+    (insert-file-contents-literally file)
+    (secure-hash 'sha256 (current-buffer))))
+
+(defvar rary--module-hash
+  (unless rary--module-error
+    (when-let* ((file (cl-loop for (file . items) in load-history
+                               when (and (stringp file) (member '(provide . rary-core) items))
+                               return file)))
+      (ignore-errors (rary--file-hash file))))
+  "SHA-256 checksum of the module library that is loaded now, or nil.
+`rary-reload-module' compares a library with it.")
+
 (declare-function rary-core-board-create "rary-core" ())
 (declare-function rary-core-board-free "rary-core" (board))
 (declare-function rary-core-set-nodes "rary-core" (board nodes))
@@ -115,7 +131,8 @@
   "Build the module `rary-core' with cargo, then load it.
 Run \"cargo build --release\" in the package directory and show the
 output in a compilation buffer.  When the build succeeds, copy the
-library to rary-core in the package directory and load it."
+library to rary-core in the package directory and load it.  When a
+module is loaded already, reload it with `rary-reload-module'."
   (interactive)
   (unless (executable-find "cargo")
     (user-error "No cargo in the path.  Install Rust from https://rustup.rs and the \
@@ -129,17 +146,30 @@ system packages (Debian: libcairo2-dev libpango1.0-dev pkg-config)"))
   "Install and load the module when the build STATUS is a success."
   (if (not (string-prefix-p "finished" status))
       (message "The rary-core build failed; see the compilation buffer")
-    (let* ((default-directory rary--directory)
-           (lib (expand-file-name
-                 (concat "release/library_core" (if (eq system-type 'darwin) ".dylib" ".so"))
-                 (or (getenv "CARGO_TARGET_DIR") "target")))
-           (dest (rary--install-module-file lib)))
+    (let ((dest (rary--install-module-file (rary--cargo-library))))
       (if (featurep 'rary-core)
-          ;; A loaded module cannot be loaded again.
-          (message "Built %s; restart Emacs to use the new module" dest)
+          (rary--reload-installed dest "Built")
         (load dest nil t)
-        (setq rary--module-error nil)
+        (setq rary--module-error nil
+              rary--module-hash (rary--file-hash dest))
         (message "Built and loaded %s" dest)))))
+
+(defun rary--cargo-library ()
+  "Return the file name of the library that cargo builds in the package directory."
+  (let ((default-directory rary--directory))
+    (expand-file-name
+     (concat "release/library_core" (if (eq system-type 'darwin) ".dylib" ".so"))
+     (or (getenv "CARGO_TARGET_DIR") "target"))))
+
+(defun rary--reload-installed (file verb)
+  "Reload the module from FILE, just installed.  VERB starts the messages.
+When the reload fails, tell to restart Emacs."
+  (condition-case err
+      (unless (rary-reload-module file)
+        (message "%s %s; it is the module loaded now" verb file))
+    (error
+     (message "%s %s; cannot reload it (%s): restart Emacs to use it"
+              verb file (error-message-string err)))))
 
 (defun rary--install-module-file (file)
   "Copy the module library FILE to rary-core in the package directory.
@@ -185,8 +215,9 @@ Signal a `user-error' when the download fails."
   "Download the prebuilt module `rary-core' for this platform, then load it.
 Get the library and its SHA-256 checksum from the release of the
 package version at `rary-module-release-url'.  Check the checksum,
-then install the library in the package directory.  Only GNU/Linux
-has prebuilt modules.  `rary-build-module' builds the module from
+then install the library in the package directory and load it, or
+reload it with `rary-reload-module'.  Only GNU/Linux has prebuilt
+modules.  `rary-build-module' builds the module from
 the source."
   (interactive)
   (unless (eq system-type 'gnu/linux)
@@ -211,9 +242,10 @@ the source."
           (write-region data nil tmp nil 'silent)
           (setq dest (rary--install-module-file tmp))
           (if (featurep 'rary-core)
-              (message "Installed %s; restart Emacs to use the new module" dest)
+              (rary--reload-installed dest "Installed")
             (load dest nil t)
-            (setq rary--module-error nil)
+            (setq rary--module-error nil
+                  rary--module-hash (rary--file-hash dest))
             (message "Installed and loaded %s" dest)))
       (delete-file tmp))))
 
@@ -709,6 +741,7 @@ A draw with the same values can be partial: see `rary-full-redraw'.")
 (defvar-local rary--opacity nil
   "Hash table from node ID to the end opacity of its last `rary-fade-node', or nil.")
 (defvar-local rary--popover nil "Node ID of the popover, or nil.")
+(defvar-local rary--popover-vector nil "Module vector of the popover, or nil.")
 (defvar-local rary--popover-hover nil "Key of the hovered popover button, or nil.")
 (defvar-local rary--toolbar nil "List (PLACE BUTTONS) of `rary-set-toolbar', or nil.")
 (defvar-local rary--toolbar-hover nil "Key of the hovered toolbar button, or nil.")
@@ -2049,16 +2082,16 @@ Return nil when an icon file cannot be read, else t."
                          buttons))
     (error "Bad popover, need ID TITLE SUBTITLE ACCENT ((KEY . ICON-FILE) or (KEY ICON-FILE TIP)...): %S"
            (list id title subtitle accent buttons)))
-  (prog1 (rary-core-set-popover
-          rary--board
-          (vector id (or title "") (or subtitle "") accent
-                  (vconcat (mapcar (lambda (b)
-                                     (if (stringp (cdr b))
-                                         (vector (symbol-name (car b)) (cdr b))
-                                       (vector (symbol-name (car b)) (nth 1 b) (nth 2 b))))
-                                   buttons))))
-    (setq rary--popover id)
-    (rary--schedule)))
+  (let ((v (vector id (or title "") (or subtitle "") accent
+                   (vconcat (mapcar (lambda (b)
+                                      (if (stringp (cdr b))
+                                          (vector (symbol-name (car b)) (cdr b))
+                                        (vector (symbol-name (car b)) (nth 1 b) (nth 2 b))))
+                                    buttons)))))
+    (prog1 (rary-core-set-popover rary--board v)
+      (setq rary--popover id
+            rary--popover-vector v)
+      (rary--schedule))))
 
 (defun rary-hide-popover ()
   "Remove the popover.  Do nothing when there is no popover."
@@ -2066,7 +2099,7 @@ Return nil when an icon file cannot be read, else t."
   (when rary--popover
     (rary-core-set-popover rary--board nil)
     (rary-core-set-popover-hover rary--board nil)
-    (setq rary--popover nil rary--popover-hover nil)
+    (setq rary--popover nil rary--popover-vector nil rary--popover-hover nil)
     (rary--schedule)))
 
 (defun rary-popover ()
@@ -5165,6 +5198,159 @@ nodes fade in.  Set `rary-animate' to nil to turn them off.
   (require 'rary-group)
   ;; Panels, the board title and the empty hint.
   (require 'rary-panel))
+
+;;; Module reload
+
+(defvar rary-module-reloaded-hook nil
+  "Normal hook run in each board buffer after `rary-reload-module'.
+It runs after the board got a new module board and rary sent its own
+state to it again: the nodes, the edges, the selection, the theme, the
+settings of `rary-set-backdrop', `rary-set-hud' and the other setters
+of the board look, the popover, the panel, the toast, the board title
+and the empty hint.  A mode or a client that sends board state to the
+module itself, outside the public functions of rary, sends it again
+here: `rary--board' is the new board.")
+
+(defun rary--reload-settle ()
+  "Put the animations of the board at their end state and stop its timers.
+The old module runs them, before `rary-reload-module' loads the new one."
+  (while rary--anims
+    (rary--stop (caar rary--anims) t))
+  (dolist (timer (list rary--timer rary--anim-timer rary--hover-timer))
+    (when timer
+      (cancel-timer timer)))
+  (setq rary--timer nil rary--anim-timer nil rary--hover-timer nil))
+
+(defun rary--reload-board (free)
+  "Give the board a new module board and send the board state to it.
+FREE is the function `rary-core-board-free' of the old module."
+  (funcall free rary--board)
+  (setq rary--board (rary-core-board-create))
+  ;; The spec is the same list for the life of the board: change it in place.
+  (plist-put (cdr rary--canvas) :id (intern (format "rary-%d" rary--board)))
+  (setq rary--last-render nil
+        rary--dirty-overlay nil
+        rary--toolbar-hover nil
+        rary--popover-hover nil)
+  (rary-core-set-pixel-scale rary--board rary--scale)
+  (rary-core-set-minimap rary--board rary--minimap)
+  (rary-refresh-theme)
+  (when rary--backdrop (rary-set-backdrop rary--backdrop))
+  (when rary--hud (rary-set-hud rary--hud))
+  (when rary--hud-style (apply #'rary-set-hud-style rary--hud-style))
+  (when rary--image-label-style (apply #'rary-set-image-label-style rary--image-label-style))
+  (when rary--caption-style (apply #'rary-set-caption-style rary--caption-style))
+  (when rary--text-min-px (rary-set-text-min-px rary--text-min-px))
+  (when rary--decor (rary-set-decor rary--decor))
+  (let ((opacity rary--opacity))
+    (rary--sync)
+    ;; `rary--sync' puts the opacity of the nodes back to 1.0.
+    (when opacity
+      (maphash (lambda (id alpha)
+                 (when (gethash id rary--nodes)
+                   (rary-core-set-node-opacity rary--board id alpha)))
+               opacity)
+      (setq rary--opacity opacity)))
+  (when rary--popover-vector
+    (if (gethash rary--popover rary--nodes)
+        (rary-core-set-popover rary--board rary--popover-vector)
+      (setq rary--popover nil rary--popover-vector nil)))
+  (run-hooks 'rary-module-reloaded-hook)
+  (when-let* ((w (get-buffer-window nil t)))
+    (rary--fit w))
+  (rary--schedule))
+
+(defun rary-reload-module (&optional lib)
+  "Load the module library LIB in place of the module loaded now.
+This is a convenience for the development of the module: build it,
+then reload it into the running Emacs.  LIB defaults to the library
+that cargo built in the package directory (see `rary-build-module';
+the variable CARGO_TARGET_DIR moves it), else to the module file
+rary-core in the package directory.  With a prefix argument, ask for
+LIB.  When LIB has the content of the module loaded now (the same
+SHA-256 checksum), do nothing.  Return non-nil when the module was
+reloaded.
+
+Emacs cannot unload a module, and it does not load the same file
+twice: rary loads a copy of LIB at a new file name, which rebinds
+each rary-core function to the new code.  Each reload keeps the old
+library in memory, a few MB.  The board handles of the old module
+mean nothing to the new one, so rary first puts the running
+animations of each board at their end state (a running `rary-layout'
+ends) and stops the key tracking (`rary-key-tracking-start'), then
+loads the copy, frees each old board, makes a new one and sends the
+board state again: the nodes and the edges, the selection, the view,
+the theme, the toolbar, the minimap, the backdrop, the HUD, the decor
+and the styles of the setters, the opacity of the faded nodes, the
+popover, and with the files of rary, the panel, the toast, the board
+title, the empty hint, the guide and the hover effects.  Then it runs
+`rary-module-reloaded-hook' in each board buffer and starts the key
+tracking again.  The hover state and the action bar start over at the
+next pointer motion.
+
+When the module API changed (the vectors of the nodes, new or changed
+rary-core functions), load the Elisp files of the same commit too,
+else the old Elisp calls the new module in a way it does not know.
+After such a change, a restart of Emacs is the safe way."
+  (interactive
+   (list (and current-prefix-arg
+              (read-file-name "Module library: " rary--directory nil t))))
+  (let* ((lib (expand-file-name
+               (or lib
+                   (let ((built (rary--cargo-library)))
+                     (if (file-exists-p built)
+                         built
+                       (expand-file-name (concat "rary-core" module-file-suffix)
+                                         rary--directory))))))
+         (hash (progn (unless (file-readable-p lib)
+                        (user-error "No module library %s" lib))
+                      (rary--file-hash lib))))
+    (if (and (featurep 'rary-core) (equal hash rary--module-hash))
+        (progn (message "The module loaded now is %s already" lib)
+               nil)
+      (let* ((dir (make-temp-file "rary-core-" t))
+             (copy (expand-file-name (concat "rary-core" module-file-suffix) dir))
+             (boards (cl-remove-if-not
+                      (lambda (b) (with-current-buffer b
+                                    (and (derived-mode-p 'rary-mode) rary--board)))
+                      (buffer-list)))
+             (keys (> rary--key-clients 0))
+             (free (and (fboundp 'rary-core-board-free)
+                        (indirect-function 'rary-core-board-free))))
+        (unwind-protect
+            (progn
+              (copy-file lib copy)
+              (dolist (b boards)
+                (with-current-buffer b
+                  (rary--reload-settle)))
+              (when keys
+                (rary-core-key-tracking-stop))
+              ;; The old boards live on in the old library until FREE.
+              ;; When the load fails, they work on.
+              (condition-case err
+                  (module-load copy)
+                (error
+                 (when keys
+                   (rary-core-key-tracking-start))
+                 (dolist (b boards)
+                   (with-current-buffer b
+                     (rary--schedule)))
+                 (signal (car err) (cdr err))))
+              (setq rary--module-error nil
+                    rary--module-hash hash)
+              (dolist (b boards)
+                (with-current-buffer b
+                  (condition-case-unless-debug err
+                      (rary--reload-board free)
+                    (error (message "Cannot restore the board %s: %s"
+                                    (buffer-name) (error-message-string err))))))
+              (when keys
+                (rary-core-key-tracking-start))
+              (message "Reloaded the module from %s (%d %s)" lib (length boards)
+                       (if (= (length boards) 1) "board" "boards"))
+              t)
+          ;; The loaded library needs no file.
+          (delete-directory dir t))))))
 
 ;;; Demo and bench
 

@@ -335,7 +335,14 @@ This is in `post-command-hook'."
                  (and (eq op 'delete-many) (member rary-actions--node id))))
     (rary-actions-hide t)))
 
+(defun rary-actions--reloaded ()
+  "Forget the action bar: the new module board has none.
+The next hover shows it again.  This is in `rary-module-reloaded-hook'."
+  (rary-actions--cancel)
+  (rary-actions--remove))
+
 (add-hook 'rary-hover-functions #'rary-actions--hover)
+(add-hook 'rary-module-reloaded-hook #'rary-actions--reloaded)
 (add-hook 'rary-action-bar-functions #'rary-actions--click)
 (add-hook 'rary-change-functions #'rary-actions--changed)
 (add-hook 'pre-command-hook #'rary-actions--pre-command)

@@ -1627,6 +1627,12 @@ removes the hint."
   "Where the pointer is on the toast: nil, `toast' or `action'.")
 (defvar-local rary-toast--alpha 0.0 "Opacity of the toast in the module.")
 
+(defun rary-toast--vector (props)
+  "Return the module vector of the toast PROPS, with its text as :text."
+  (vector (plist-get props :text) (or (plist-get props :image) (plist-get props :icon))
+          (plist-get props :action) (plist-get props :hint)
+          (and (plist-get props :image) t)))
+
 (defun rary-toast--look (rise)
   "Send the hover look, the opacity and RISE of the toast, and redraw."
   (rary-core-set-toast-look rary--board (eq rary-toast--hover 'action) rary-toast--alpha rise)
@@ -1744,9 +1750,7 @@ signals an error and changes nothing.  Return t."
     (let ((shown (and rary-toast--props (> rary-toast--alpha 0))))
       (rary-toast--cancel-timer)
       (setq rary-toast--props (cons :text (cons text props)))
-      (rary-core-set-toast rary--board (vector text (or (plist-get props :image) (plist-get props :icon))
-                                               (plist-get props :action) (plist-get props :hint)
-                                               (and (plist-get props :image) t)))
+      (rary-core-set-toast rary--board (rary-toast--vector rary-toast--props))
       (add-hook 'kill-buffer-hook #'rary-toast--cancel-timer nil t)
       (if shown
           (progn (rary--stop 'rary-toast)
@@ -1769,6 +1773,24 @@ Do not call its callback.  Do nothing when no toast shows."
     (rary-toast--cancel-timer)
     (setq rary-toast--props nil rary-toast--left nil)
     (rary-toast--motion nil)))
+
+;;; Module reload
+
+(defun rary-panel--reloaded ()
+  "Send the panel, the board title, the empty hint and the toast again.
+This is in `rary-module-reloaded-hook': the board is new."
+  (setq rary-panel--hover nil)
+  (when rary-panel--spec
+    (rary-panel--send)
+    (rary-core-set-panel-fade rary--board rary-panel--alpha 0.0))
+  (rary-panel--send-title)
+  (when rary-panel--hint
+    (rary-panel--send-hint))
+  (when rary-toast--props
+    (rary-core-set-toast rary--board (rary-toast--vector rary-toast--props))
+    (rary-toast--look 0.0)))
+
+(add-hook 'rary-module-reloaded-hook #'rary-panel--reloaded)
 
 (provide 'rary-panel)
 ;;; rary-panel.el ends here

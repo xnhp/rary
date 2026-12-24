@@ -602,7 +602,23 @@ This is in `enable-theme-functions' and `disable-theme-functions'."
     (with-current-buffer buf
       (rary-fx-crossfade))))
 
+(defun rary-fx--reloaded ()
+  "Send the effect values to the new module board.
+The tweens ended before the reload, and the ghosts are gone with the
+old board.  This is in `rary-module-reloaded-hook'."
+  (when rary-fx--values
+    (maphash (lambda (gid _) (rary-fx--forget 'node gid) (rary-fx--forget 'edge gid))
+             rary-fx--ghosts)
+    (clrhash rary-fx--ghosts)
+    (clrhash rary-fx--tweens)
+    (setq rary-fx--link nil)
+    (let (values)
+      (maphash (lambda (key value) (push (cons key value) values)) rary-fx--values)
+      (dolist (kv values)
+        (rary-fx--apply (car kv) (cdr kv))))))
+
 (add-hook 'rary-hover-functions #'rary-fx--hover)
+(add-hook 'rary-module-reloaded-hook #'rary-fx--reloaded)
 (add-hook 'rary-pointer-move-functions #'rary-fx--motion)
 (add-hook 'rary-selection-changed-hook #'rary-fx--selection-changed)
 (add-hook 'rary-node-enter-functions #'rary-fx--enter)

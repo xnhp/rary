@@ -630,6 +630,9 @@ const GRID: f64 = 24.0;
 const PREFIX_DIM: f64 = 0.4;
 /// Size of the title after a title prefix, a part of the title size.
 const PREFIXED_TITLE_SIZE: f64 = 0.9;
+/// Size of the body of a node with a title, a part of the title size: the size of the title
+/// after a title prefix, so no body text is larger than a part of its title.
+const BODY_SIZE: f64 = PREFIXED_TITLE_SIZE;
 /// Line count of a title with a title prefix. A longer one ends with an ellipsis.
 const PREFIXED_TITLE_LINES: i32 = 2;
 /// Space between the title and the body, in world units.
@@ -875,9 +878,14 @@ fn prefix_ink(text: &Text, ink: u32) {
     }
 }
 
-/// Body layout of node N at its full height (no ellipsis), and its images.
+/// Body layout of node N at its full height (no ellipsis), and its images. The body of a
+/// node with a title is at `BODY_SIZE` of FONT.
 fn body_layout(pango: &pango::Context, font: &pango::FontDescription, n: &Node) -> (pango::Layout, Vec<inline::Inline>) {
-    let body = new_layout(pango, font, inner_width(n));
+    let body = if n.title.is_empty() && n.title_prefix.is_empty() {
+        new_layout(pango, font, inner_width(n))
+    } else {
+        new_layout(pango, &panel::scaled(font, BODY_SIZE), inner_width(n))
+    };
     // Wrap at word boundaries first. Pango breaks a word, a `<tt>` line or an
     // `allow_breaks="false"` span when it is wider than the node: it always keeps the width.
     body.set_wrap(pango::WrapMode::WordChar);
@@ -3902,6 +3910,23 @@ mod tests {
             z *= 1.1;
             assert!((text_zoom(z, 1.0) / z - 1.0).abs() < 1e-9 && (text_zoom(2.0 * z, 2.0) / (2.0 * z) - 1.0).abs() < 1e-9);
         }
+    }
+
+    #[test]
+    fn body_is_no_larger_than_the_title() {
+        let mut s = Scene::default();
+        s.put_node(Node { markup: "Body".into(), ..node("titled", 0.0, 0.0) });
+        s.put_node(Node { markup: "Body".into(), title_prefix: "key".into(), ..node("prefixed", 0.0, 0.0) });
+        s.put_node(Node { markup: "Body".into(), title: String::new(), ..node("bare", 0.0, 0.0) });
+        let size = |s: &Scene, id: &str| {
+            let (body, _) = body_layout(&s.pango, &s.font, &s.slots[s.index[id]].node);
+            body.font_description().unwrap().size() as f64
+        };
+        let full = s.font.size() as f64;
+        // With a title, the body has the size of the title after a prefix; without, the full size.
+        assert_eq!(size(&s, "titled"), (full * PREFIXED_TITLE_SIZE).trunc());
+        assert_eq!(size(&s, "prefixed"), (full * PREFIXED_TITLE_SIZE).trunc());
+        assert_eq!(size(&s, "bare"), full);
     }
 
     #[test]

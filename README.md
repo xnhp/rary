@@ -2290,9 +2290,17 @@ option `rary-text-face` (default `default`) is the face whose family
 and height the cards use for their title and text. Most themes give a
 monospace `default` face: `(setq-local rary-text-face 'variable-pitch)`
 in a board buffer gives proportional text, and the board draws again at
-once with the new font. Code (inline code, code blocks and tables) and
-live nodes stay monospace, so tables stay aligned. The node heights do
-not change: `rary-node-fit-height` gives the new height. The node key
+once with the new font. The body of a node with a title is at 90 % of
+that size, the size of the title after a title prefix, and its headings
+are bold at the size of the text, so no content is larger than the
+title. Code (inline code, code blocks and tables) and live nodes stay
+monospace, so tables stay aligned. The options `rary-text-code-face`
+(code blocks and tables) and `rary-text-inline-code-face` (inline code
+and verbatim, nil for the first) give the family of the code, nil for
+Pango's monospace; a relative height of the face, such as 0.9, scales
+the code against the text around it. Setting one, also to the same
+face after a change of its attributes, draws the boards again. The node
+heights do not change: `rary-node-fit-height` gives the new height. The node key
 `:footer` (a string or nil) shows one dim line at the bottom of a
 `card` or a `text` node, under the text and a thin separator line, at
 85 % of the text size, with an ellipsis when it is too long, for
@@ -2392,7 +2400,7 @@ set. Only a pgtk frame can follow the keys: elsewhere the start returns nil.
 | Animation and layout | `(rary-fade-node ID FROM TO &optional SECONDS)`, `(rary-run-animation KEY FN)`, `(rary-stop-animation KEY &optional FINISH)`, `(rary-run-transition KIND &rest PROPS)`, `(rary-transition-active-p)`, `(rary-stop-transition)`, `(rary-layout &optional NODE-IDS)`, `rary-animate`, `rary-ambient-fps` |
 | Film guide (`rary-guide`) | `(rary-guide-move TARGET &optional SECONDS THEN)`, `(rary-guide-click TARGET &optional THEN)`, `(rary-guide-drag FROM TO SECONDS &optional STEP-FN THEN)`, `(rary-guide-keys KEYS &optional THEN)`, `(rary-guide-say TEXT)`, `(rary-guide-progress STEP COUNT &optional PAUSED HINT)`, `(rary-guide-unframe)`, `(rary-guide-hide)`, `(rary-guide-busy-p)`, `rary-guide-bottom-margin`, `rary-guide-move-time` |
 | Undo | `(rary-undo)`, `(rary-redo)`, `(rary-undo-group &rest BODY)`, `(rary-record-undo ENTRY)`, `(rary-last-undo-step)`, `rary-inhibit-undo`, `rary-undo-limit` |
-| Hooks and options | `rary-change-functions`, `rary-inhibit-change-hooks`, `rary-selection-changed-hook`, `rary-node-activate-functions`, `rary-node-click-functions`, `rary-format-functions`, `(rary-format-plain NODE)`, `rary-new-node-function`, `rary-theme-function`, `(rary-theme)`, `(rary-theme-from-colors BG FG SHADOW SELECTION &optional FONT)`, `rary-text-face`, `rary-exact-colors`, `rary-full-redraw`, `rary-show-dirty` |
+| Hooks and options | `rary-change-functions`, `rary-inhibit-change-hooks`, `rary-selection-changed-hook`, `rary-node-activate-functions`, `rary-node-click-functions`, `rary-format-functions`, `(rary-format-plain NODE)`, `rary-new-node-function`, `rary-theme-function`, `(rary-theme)`, `(rary-theme-from-colors BG FG SHADOW SELECTION &optional FONT)`, `rary-text-face`, `rary-text-code-face`, `rary-text-inline-code-face`, `rary-exact-colors`, `rary-full-redraw`, `rary-show-dirty` |
 | Keys held down | `(rary-key-tracking-start)`, `(rary-key-tracking-stop)`, `(rary-keys-down)`, `(rary-key-down-p NAME)`, `rary-key-tracking-p` |
 | Files | `(rary-file-write FILE)`, `(rary-file-read FILE)`, `rary-file-after-load-hook`, `rary-file-mode` |
 | Org and Markdown | `(rary-text-add-ref-node TYPE REF &rest PLIST)`, `(rary-text-org-to-markup STRING)`, `(rary-text-markdown-to-markup STRING)`, `(rary-text-links STRING FORMAT)`, `(rary-text-follow TARGET &optional NODE)`, `(rary-text-edit ID &optional DISPLAY)`, `(rary-text-edit-entry MARKER &optional DISPLAY TITLE NODE-ID)`, `rary-text-edit-functions`, `rary-text-edit-width`, `rary-text-button`, `rary-text-edit-closed-functions`, `rary-text-edit-place-functions`, `(rary-text-refresh)`, `rary-text-view-functions` |

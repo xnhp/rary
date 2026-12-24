@@ -64,9 +64,9 @@ An image element is one U+FFFC character, as in the module."
 (ert-deftest rary-text-test-org-constructs ()
   (let ((m (rary-text-org-to-markup rary-text--demo-org)))
     (should (rary-text-test--valid-p m))
-    (should (string-prefix-p "<span size=\"x-large\"><b>Org node</b></span>\n" m))
-    (should (string-match-p "<span size=\"x-large\"><b><span foreground=\"#[0-9a-f]+\"[^>]*>TODO</span> Plan the board</b></span> <span [^>]+>:work:demo:</span>" m))
-    (should (string-match-p "<span size=\"large\"><b><span [^>]+>DONE</span> Lists</b>" m))
+    (should (string-prefix-p "<span><b>Org node</b></span>\n" m))
+    (should (string-match-p "<span><b><span foreground=\"#[0-9a-f]+\"[^>]*>TODO</span> Plan the board</b></span> <span [^>]+>:work:demo:</span>" m))
+    (should (string-match-p "<span><b><span [^>]+>DONE</span> Lists</b>" m))
     (dolist (s '("<b>bold</b>" "<i>italic</i>" "<u>underline</u>" "<s>strike</s>"
                  "<tt>code</tt>" "<tt>verbatim</tt>" "a &lt; b &amp; c &gt; d"
                  "\n\u2022 first item\n  \u2022 nested item\n1. numbered\n"
@@ -89,8 +89,8 @@ An image element is one U+FFFC character, as in the module."
 (ert-deftest rary-text-test-markdown-constructs ()
   (let ((m (rary-text-markdown-to-markup rary-text--demo-md)))
     (should (rary-text-test--valid-p m))
-    (should (string-prefix-p "<span size=\"x-large\"><b>Markdown node</b></span>\n" m))
-    (should (string-search "<span size=\"large\"><b>Lists</b></span>" m))
+    (should (string-prefix-p "<span><b>Markdown node</b></span>\n" m))
+    (should (string-search "<span><b>Lists</b></span>" m))
     (dolist (s '("<b>bold</b>, <b>bold</b>, <i>italic</i>, <i>italic</i>, <s>strike</s> and <tt>code</tt>"
                  "snake_case_name, 2 * 3 * 4."
                  "\u2022 first item\n  \u2022 nested item\n1. numbered"
@@ -125,7 +125,35 @@ An image element is one U+FFFC character, as in the module."
     (should (string-search ">WAIT</span> Later" (rary-text-org-to-markup "* WAIT Later"))))
   ;; Lowercase "todo" is not a keyword.
   (should (equal (rary-text-org-to-markup "* todo list")
-                 "<span size=\"x-large\"><b>todo list</b></span>")))
+                 "<span><b>todo list</b></span>")))
+
+(defface rary-text-test-code '((t :family "Iosevka" :height 0.9))
+  "Code face of `rary-text-test-code-faces'."
+  :group 'rary)
+
+(defface rary-text-test-inline '((t :family "Fira Mono"))
+  "Inline code face of `rary-text-test-code-faces'."
+  :group 'rary)
+
+(ert-deftest rary-text-test-code-faces ()
+  (let ((text "Run ~make~ in:\n| a | b |\n#+begin_src sh\nls\n#+end_src"))
+    (unwind-protect
+        (progn
+          (setq rary-text-code-face 'rary-text-test-code)
+          (let ((m (rary-text-org-to-markup text)))
+            (should (rary-text-test--valid-p m))
+            (should-not (string-search "<tt>" m))
+            ;; Inline code, the table and the block: the face's family at its height.
+            (should (string-search "Run <span font_family=\"Iosevka\" size=\"90%\">make</span> in:" m))
+            (should (string-search "<span font_family=\"Iosevka\" size=\"90%\">| a | b |</span>" m))
+            (should (string-match-p "<span background=\"#[0-9a-f]+\"><span font_family=\"Iosevka\" size=\"90%\"> ls </span></span>" m)))
+          (setq rary-text-inline-code-face 'rary-text-test-inline)
+          (let ((m (rary-text-markdown-to-markup "Run `make` in:\n```\nls\n```")))
+            (should (string-search "Run <span font_family=\"Fira Mono\">make</span> in:" m))
+            (should (string-search "<span font_family=\"Iosevka\" size=\"90%\"> ls </span>" m))))
+      (setq rary-text-code-face nil
+            rary-text-inline-code-face nil))
+    (should (string-search "Run <tt>make</tt> in:" (rary-text-org-to-markup text)))))
 
 (ert-deftest rary-text-test-escaping ()
   (pcase-let ((`(,org ,md) (rary-text-test--both "a < b & c > d")))
@@ -191,7 +219,7 @@ An image element is one U+FFFC character, as in the module."
                   "A @@pango:<span foreground=\"#ff0000\" weight=\"bold\">TODO</span>@@ card")
                  "A <span foreground=\"#ff0000\" weight=\"bold\">TODO</span> card"))
   (should (equal (rary-text-org-to-markup "* Head @@pango:<i>x</i>@@")
-                 "<span size=\"x-large\"><b>Head <i>x</i></b></span>"))
+                 "<span><b>Head <i>x</i></b></span>"))
   (should (equal (rary-text-org-to-markup "@@pango:<span color='red' size=\"small\">r</span>@@")
                  "<span color='red' size=\"small\">r</span>"))
   ;; Not valid, another backend, another case of the backend: dropped.

@@ -71,6 +71,24 @@ The Wrap check box in the header line of an editor, or
   :type 'boolean
   :group 'rary)
 
+(defcustom rary-text-code-face nil
+  "Face whose family code blocks and tables of the nodes use.
+Nil is Pango's monospace family.  A relative height of the face, such
+as 0.9, scales the code against the text around it.  Inline code and
+verbatim text use `rary-text-inline-code-face' when it is set.  The
+face is the same on all boards.  Setting the option, also to the same
+face after a change of the face's attributes, draws the boards again."
+  :type '(choice (const :tag "Monospace" nil) face)
+  :group 'rary)
+
+(defcustom rary-text-inline-code-face nil
+  "Face whose family inline code and verbatim text of the nodes use.
+Nil is `rary-text-code-face'.  As with that option, a relative height
+scales the code against the text around it, and setting the option
+draws the boards again."
+  :type '(choice (const :tag "As code blocks" nil) face)
+  :group 'rary)
+
 (defvar rary-text--edit-place nil
   "Place of the next editor that the user chose in an editor, or nil.
 `rary-text-edit-cycle-display' and the commands `rary-text-edit-to-...'
@@ -109,14 +127,35 @@ Use the `org-block' face, else a derivation of the `default' face."
                 ((color-dark-p (color-name-to-rgb bg)) (color-lighten-name bg 12))
                 (t (color-darken-name bg 7)))))))
 
+(defun rary-text--mono-tags (face)
+  "Return (OPEN . CLOSE), the markup around code in the family of FACE.
+A relative height of FACE scales the code.  Without FACE or a family of
+it, the markup is Pango's monospace family."
+  (let ((family (and face (facep face) (face-attribute face :family nil t)))
+        (height (and face (facep face) (face-attribute face :height nil nil))))
+    (if (not (stringp family))
+        '("<tt>" . "</tt>")
+      (cons (concat "<span" (rary-text--xml-attr "font_family" family)
+                    (and (floatp height) (/= height 1.0)
+                         (format " size=\"%d%%\"" (round (* 100 height))))
+                    ">")
+            "</span>"))))
+
 (defun rary-text--colors ()
-  "Return the color tags, and compute them when needed."
+  "Return the color and font tags, and compute them when needed.
+The keys :mono, :inline and :code open code in a table, inline code and
+a code block on its background; the same keys with -end close them."
   (or rary-text--colors
-      (let ((fb rary-text--fallback-colors))
+      (let ((fb rary-text--fallback-colors)
+            (mono (rary-text--mono-tags rary-text-code-face))
+            (inline (rary-text--mono-tags (or rary-text-inline-code-face rary-text-code-face))))
         (setq rary-text--colors
               (list :link (format "<span foreground=\"%s\" underline=\"single\">"
                                   (rary-text--face-color 'link :foreground (plist-get fb :link)))
-                    :code (format "<span background=\"%s\"><tt>" (rary-text--code-background))
+                    :code (format "<span background=\"%s\">%s" (rary-text--code-background) (car mono))
+                    :code-end (concat (cdr mono) "</span>")
+                    :mono (car mono) :mono-end (cdr mono)
+                    :inline (car inline) :inline-end (cdr inline)
                     :dim (format "<span foreground=\"%s\" weight=\"normal\">"
                                  (rary-text--face-color 'shadow :foreground (plist-get fb :dim))))))))
 
@@ -423,6 +462,11 @@ snippets of other backends."
       (when (and n (not (equal value "")))
         (rary-text--push value n)))))
 
+(defun rary-text--marker-tag (tag)
+  "Return the markup of TAG of an emphasis marker: a string, or a key of
+`rary-text--colors'."
+  (if (keywordp tag) (rary-text--color tag) tag))
+
 (defun rary-text--inline (s)
   "Put the line S with its inline markup.
 Groups of the inline regexp: 1 link target, 2 link text, 3 plain URL,
@@ -448,15 +492,16 @@ title, 10 backend and 11 value of an Org export snippet."
         (if marker
             (let ((m (assoc marker rary-text--markers)))
               (rary-text--put (substring s start marker-beg))
-              (rary-text--tag (nth 1 m))
+              (rary-text--tag (rary-text--marker-tag (nth 1 m)))
               (if (nth 3 m) (rary-text--put body) (rary-text--inline body))
-              (rary-text--tag (nth 2 m))
+              (rary-text--tag (rary-text--marker-tag (nth 2 m)))
               ;; Continue at the character after the marker, so that it
               ;; can be the boundary before the next marker.
               (setq start (+ body-end (length marker))))
           (rary-text--put (substring s start beg))
           (cond (backend (rary-text--snippet backend value))
-                (code (rary-text--tag "<tt>") (rary-text--put code) (rary-text--tag "</tt>"))
+                (code (rary-text--tag (rary-text--color :inline)) (rary-text--put code)
+                      (rary-text--tag (rary-text--color :inline-end)))
                 (url (rary-text--link url url))
                 (image (rary-text--image target (if (member text '(nil "")) title text)))
                 ((and (eq rary-text--syntax 'org) (rary-text--image-link-p target))
@@ -507,15 +552,14 @@ title, 10 backend and 11 value of an Org export snippet."
               text (substring text (match-end 0)))))
     (list todo (string-trim-right text) tags)))
 
-(defun rary-text--heading (level text)
-  "Put a heading of LEVEL with TEXT.  Org TEXT can have a TODO keyword and tags."
+(defun rary-text--heading (text)
+  "Put a heading with TEXT.  Org TEXT can have a TODO keyword and tags.
+Headings of all levels are bold at the size of the text: a heading is
+no larger than the title of its node."
   (pcase-let ((`(,todo ,title ,tags) (if (eq rary-text--syntax 'org)
                                          (rary-text--split-heading text)
                                        (list nil text nil))))
-    (rary-text--tag (pcase level
-                      (1 "<span size=\"x-large\"><b>")
-                      (2 "<span size=\"large\"><b>")
-                      (_ "<span><b>")))
+    (rary-text--tag "<span><b>")
     (when todo
       (rary-text--tag (rary-text--todo-tag todo))
       (rary-text--put todo)
@@ -549,12 +593,12 @@ not a keyword line.  Group 1 is the value."
 
 (defun rary-text--h-heading (line &rest _)
   "Handle a heading LINE: group 1 is the stars or hashes, group 2 the text."
-  (rary-text--heading (length (match-string 1 line)) (or (match-string 2 line) ""))
+  (rary-text--heading (or (match-string 2 line) ""))
   nil)
 
 (defun rary-text--h-title (line &rest _)
-  "Handle a #+title: LINE: show its value as a level 1 heading."
-  (rary-text--heading 1 (match-string 1 line))
+  "Handle a #+title: LINE: show its value as a heading."
+  (rary-text--heading (match-string 1 line))
   nil)
 
 (defun rary-text--code (lines)
@@ -565,7 +609,7 @@ Pad the lines to the same width, so that the background is a rectangle."
     (dolist (l lines)
       (rary-text--tag (rary-text--color :code))
       (rary-text--put (concat " " l (make-string (- width (string-width l)) ?\s) " "))
-      (rary-text--tag "</tt></span>")
+      (rary-text--tag (rary-text--color :code-end))
       (rary-text--eol))))
 
 (defun rary-text--collect (re lines i)
@@ -655,9 +699,9 @@ Org tables stay as typed.  Markdown tables are aligned."
                                   " |")))
                       cells))))
     (dolist (r rows)
-      (rary-text--tag "<tt>")
+      (rary-text--tag (rary-text--color :mono))
       (rary-text--put r)
-      (rary-text--tag "</tt>")
+      (rary-text--tag (rary-text--color :mono-end))
       (rary-text--eol))
     end))
 
@@ -705,7 +749,7 @@ Groups: 1 indentation, 2 bullet, 3 checkbox state, 4 text."
                       "\\|" rary-text--url
                       "\\|" rary-text--pre "\\(?4:[*/_+~=]\\)" rary-text--body rary-text--post)
      :markers (("*" "<b>" "</b>") ("/" "<i>" "</i>") ("_" "<u>" "</u>") ("+" "<s>" "</s>")
-               ("~" "<tt>" "</tt>" t) ("=" "<tt>" "</tt>" t))
+               ("~" :inline :inline-end t) ("=" :inline :inline-end t))
      :lines (("^\\(\\*+\\) \\(.*\\)$" . rary-text--h-heading)
              ("^[ \t]*\\(?:SCHEDULED\\|DEADLINE\\|CLOSED\\):" . ignore)
              ("^[ \t]*:[[:alnum:]_-]+:[ \t]*$" . rary-text--h-drawer)
@@ -736,7 +780,8 @@ Groups: 1 indentation, 2 bullet, 3 checkbox state, 4 text."
              ("^[ \t]*>[ \t]?\\(.*\\)$" . rary-text--h-quote)
              (,rary-text--item-re . rary-text--h-item))))
   "Per syntax: the inline regexp, the emphasis markers and the line rules.
-A marker is (MARKER OPEN CLOSE VERBATIM).  A line rule is (REGEXP .
+A marker is (MARKER OPEN CLOSE VERBATIM); OPEN and CLOSE are markup or
+keys of `rary-text--colors'.  A line rule is (REGEXP .
 HANDLER); the first rule that matches a line handles it.  A line that
 no rule matches is paragraph text.")
 
@@ -848,6 +893,17 @@ A node in another format has no links."
 
 (add-hook 'enable-theme-functions #'rary-text--theme-changed)
 (add-hook 'disable-theme-functions #'rary-text--theme-changed)
+
+(defun rary-text--code-face-changed (symbol value op _where)
+  "Send the nodes of all boards again with VALUE, the new SYMBOL.
+A variable watcher of the code face options: OP is the operation.  It
+runs before the change, so it binds SYMBOL to VALUE while it sends."
+  (when (eq op 'set)
+    (cl-progv (list symbol) (list value)
+      (rary-text--theme-changed))))
+
+(dolist (option '(rary-text-code-face rary-text-inline-code-face))
+  (add-variable-watcher option #'rary-text--code-face-changed))
 
 ;;; Selection helper
 

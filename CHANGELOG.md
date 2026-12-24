@@ -18,6 +18,11 @@ based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `rary-build-module` and `rary-install-module` reload the new module with `rary-reload-module` when a module is loaded already. Before, they asked for a restart of Emacs.
 - The TODO keyword of an Org heading has the color of its face in Org, `org-get-todo-face`, which honours `org-todo-keyword-faces` (a color, a face or a face plist with `:foreground` or `:inherit`), and a bold weight when the face is bold. A face without a color gives the color of `org-todo` or `org-done`, as before. `(rary-text-todo-markup KEYWORD)` returns the markup of a keyword, for a snippet.
 
+### Changed
+
+- Card content is no larger than the card title. The body of a node with a title (or a title prefix) is at 0.9 of the theme font, the size of the title after a title prefix; a node without a title keeps the full size. Headings in `org` and `markdown` nodes are bold at the size of the text, at every level; before, level 1 was `x-large` and level 2 `large`.
+- `rary-text-code-face` (code blocks and tables) and `rary-text-inline-code-face` (inline code and verbatim, nil for the first) give the family of code in `org` and `markdown` nodes, and with a relative height of the face, its scale against the text around it. Nil, the default, is Pango's `monospace` alias, as before, which fontconfig can resolve to a font much larger than the text font. Setting an option, also to the same face after a change of its attributes, draws the boards again.
+
 ## [0.3.1] - 2026-12-09
 
 ### Fixed

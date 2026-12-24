@@ -363,7 +363,9 @@ See `rary-theme' for the format."
 
 (defcustom rary-text-face 'default
   "Face whose family and height the cards use for their title and text.
-Code (inline code, code blocks and tables) and live nodes stay in a
+The body of a node with a title is at 0.9 of this size, the size of the
+title after a title prefix.  Code (inline code, code blocks and tables)
+is in the family of `rary-text-code-face', and live nodes stay in a
 monospace font.  A client can set it in a board buffer, for example
 \(setq-local rary-text-face \='variable-pitch).  A change draws the
 board again with the new font.  The heights of the nodes do not

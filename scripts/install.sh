@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Install rary from this checkout: Emacs with canvas, the Rust module,
-# and a short self test.
+# Install rary from this checkout: Emacs with canvas, the Rust modules
+# (rary-core and the ELK layouts, rary-elk-core), and a short self test.
 #
 # Usage: scripts/install.sh [--deps] [--emacs PATH] [--prefix DIR] [--jobs N]
 #   --deps        install the missing Debian or Ubuntu packages with apt
@@ -74,8 +74,8 @@ fi
 "$emacs" -Q --batch --eval '(unless (and (fboundp (quote canvas-refresh)) (image-type-available-p (quote canvas))) (kill-emacs 1))' \
   || die "$emacs has no canvas support"
 
-# 4. The module.
-say "build the module"
+# 4. The modules: rary-core.so and rary-elk-core.so.
+say "build the modules"
 make -C "$here" -s build
 
 # 5. Self test: make the demo board in batch.
@@ -84,6 +84,10 @@ out=$("$emacs" -Q --batch -L "$here" -l rary \
   --eval '(progn (rary-demo) (princ (length (rary-nodes))))') \
   || die "self test failed"
 [ "$out" = 500 ] || die "self test: the demo board has $out nodes, not 500"
+# The ELK module loads and lists its algorithms.
+"$emacs" -Q --batch -L "$here" -l rary-elk \
+  --eval '(progn (rary-elk--check-module) (unless (rary-elk-core-algorithms) (kill-emacs 1)))' \
+  || die "self test: the ELK module rary-elk-core does not load"
 
 say "done.  Start the demo with:
   $emacs -Q -L $here -l rary -l rary-text -l rary-file -f rary-demo"

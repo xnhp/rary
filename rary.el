@@ -17,7 +17,8 @@
 ;; Emacs 32 only.  A board is a buffer in `rary-mode'.  The Elisp side
 ;; owns the model: nodes, edges, selection and view.  The dynamic
 ;; module `rary-core' keeps a copy of the scene, draws it into a canvas
-;; image and answers geometry questions (docs/module-api.md).
+;; image and answers geometry questions (docs/module-api.md).  The ELK
+;; layouts of rary-elk.el are in a second module, `rary-elk-core'.
 ;;
 ;; A mutation updates the model and the module, and schedules one
 ;; redraw with a zero-delay timer.  `rary-redraw' draws at once.
@@ -50,13 +51,27 @@
     (insert-file-contents-literally file)
     (secure-hash 'sha256 (current-buffer))))
 
+(defun rary--feature-file-hash (feature)
+  "Return the SHA-256 checksum of the file that provided FEATURE, or nil."
+  (when-let* ((file (cl-loop for (file . items) in load-history
+                             when (and (stringp file) (member `(provide . ,feature) items))
+                             return file)))
+    (ignore-errors (rary--file-hash file))))
+
 (defvar rary--module-hash
   (unless rary--module-error
-    (when-let* ((file (cl-loop for (file . items) in load-history
-                               when (and (stringp file) (member '(provide . rary-core) items))
-                               return file)))
-      (ignore-errors (rary--file-hash file))))
+    (rary--feature-file-hash 'rary-core))
   "SHA-256 checksum of the module library that is loaded now, or nil.
+`rary-reload-module' compares a library with it.")
+
+(defconst rary--elk-module "rary-elk-core"
+  "Name of the second module, with the ELK layouts of rary-elk.el.
+It is the feature that the module provides and the base name of its
+file in the package directory.  rary-elk.el loads it on first use, so
+rary-core builds, links and loads without the large ELK crate.")
+
+(defvar rary--elk-module-hash nil
+  "SHA-256 checksum of the ELK module library that is loaded now, or nil.
 `rary-reload-module' compares a library with it.")
 
 (declare-function rary-core-board-create "rary-core" ())
@@ -128,18 +143,20 @@
 
 ;;;###autoload
 (defun rary-build-module ()
-  "Build the module `rary-core' with cargo, then load it.
-Run \"cargo build --release\" in the package directory and show the
-output in a compilation buffer.  When the build succeeds, copy the
-library to rary-core in the package directory and load it.  When a
-module is loaded already, reload it with `rary-reload-module'."
+  "Build the modules `rary-core' and `rary-elk-core' with cargo, then load them.
+Run \"cargo build --release --workspace\" in the package directory
+and show the output in a compilation buffer.  When the build succeeds,
+copy the libraries to rary-core and rary-elk-core in the package
+directory and load rary-core.  When a module is loaded already, reload
+it with `rary-reload-module'.  rary-elk.el loads the ELK module
+rary-elk-core on first use."
   (interactive)
   (unless (executable-find "cargo")
     (user-error "No cargo in the path.  Install Rust from https://rustup.rs and the \
 system packages (Debian: libcairo2-dev libpango1.0-dev pkg-config)"))
   (let ((default-directory rary--directory))
     ;; `compile' would change `compile-command' and ask to save buffers.
-    (with-current-buffer (compilation-start "cargo build --release")
+    (with-current-buffer (compilation-start "cargo build --release --workspace")
       (add-hook 'compilation-finish-functions #'rary--build-finished nil t))))
 
 (defun rary--build-finished (_buffer status)
@@ -147,6 +164,8 @@ system packages (Debian: libcairo2-dev libpango1.0-dev pkg-config)"))
   (if (not (string-prefix-p "finished" status))
       (message "The rary-core build failed; see the compilation buffer")
     (let ((dest (rary--install-module-file (rary--cargo-library))))
+      (rary--reload-installed-elk
+       (rary--install-module-file (rary--cargo-library "rary_elk_core") rary--elk-module))
       (if (featurep 'rary-core)
           (rary--reload-installed dest "Built")
         (load dest nil t)
@@ -154,12 +173,23 @@ system packages (Debian: libcairo2-dev libpango1.0-dev pkg-config)"))
               rary--module-hash (rary--file-hash dest))
         (message "Built and loaded %s" dest)))))
 
-(defun rary--cargo-library ()
-  "Return the file name of the library that cargo builds in the package directory."
+(defun rary--cargo-library (&optional crate)
+  "Return the file name of the library that cargo builds in the package directory.
+CRATE is the library name of the crate: \"rary_core\" (the default) or
+\"rary_elk_core\", the ELK module."
   (let ((default-directory rary--directory))
     (expand-file-name
-     (concat "release/library_core" (if (eq system-type 'darwin) ".dylib" ".so"))
+     (concat "release/lib" (or crate "rary_core") (if (eq system-type 'darwin) ".dylib" ".so"))
      (or (getenv "CARGO_TARGET_DIR") "target"))))
+
+(defun rary--default-library (crate name)
+  "Return the library that cargo built for CRATE, else the module file NAME.
+CRATE is as in `rary--cargo-library', NAME is the base name of the
+module file in the package directory."
+  (let ((built (rary--cargo-library crate)))
+    (if (file-exists-p built)
+        built
+      (expand-file-name (concat name module-file-suffix) rary--directory))))
 
 (defun rary--reload-installed (file verb)
   "Reload the module from FILE, just installed.  VERB starts the messages.
@@ -171,10 +201,21 @@ When the reload fails, tell to restart Emacs."
      (message "%s %s; cannot reload it (%s): restart Emacs to use it"
               verb file (error-message-string err)))))
 
-(defun rary--install-module-file (file)
-  "Copy the module library FILE to rary-core in the package directory.
-Replace the old file in one step.  Return the new file name."
-  (let* ((dest (expand-file-name (concat "rary-core" module-file-suffix) rary--directory))
+(defun rary--reload-installed-elk (file)
+  "Reload the ELK module from FILE, just installed, when it is loaded.
+When the reload fails, tell to restart Emacs."
+  (condition-case err
+      (rary--reload-elk-module file)
+    (error
+     (message "Cannot reload the ELK module from %s (%s): restart Emacs to use it"
+              file (error-message-string err)))))
+
+(defun rary--install-module-file (file &optional name)
+  "Copy the module library FILE to NAME in the package directory.
+NAME defaults to rary-core.  Replace the old file in one step.  Return
+the new file name."
+  (let* ((dest (expand-file-name (concat (or name "rary-core") module-file-suffix)
+                                 rary--directory))
          (tmp (concat dest ".tmp")))
     (copy-file file tmp t)
     (rename-file tmp dest t)
@@ -211,20 +252,13 @@ Signal a `user-error' when the download fails."
       (kill-buffer buf))))
 
 ;;;###autoload
-(defun rary-install-module ()
-  "Download the prebuilt module `rary-core' for this platform, then load it.
-Get the library and its SHA-256 checksum from the release of the
-package version at `rary-module-release-url'.  Check the checksum,
-then install the library in the package directory and load it, or
-reload it with `rary-reload-module'.  Only GNU/Linux has prebuilt
-modules.  `rary-build-module' builds the module from
-the source."
-  (interactive)
-  (unless (eq system-type 'gnu/linux)
-    (user-error "No prebuilt module for %s.  Run M-x rary-build-module" system-type))
-  (require 'url)
+(defun rary--download-module (module)
+  "Download the prebuilt MODULE of the package version and check it.
+MODULE is rary-core or rary-elk-core.  Return the library as a unibyte
+string.  Signal a `user-error' when the release has no such module or
+the checksum does not match."
   (let* ((version rary-version)
-         (name (format "rary-core-%s-linux-gnu.so"
+         (name (format "%s-%s-linux-gnu.so" module
                        (car (split-string system-configuration "-"))))
          (url (concat (format rary-module-release-url version) name))
          (data (condition-case err
@@ -232,13 +266,33 @@ the source."
                  (user-error
                   (user-error "%s.  The release v%s has no module %s yet.  Run M-x rary-build-module"
                               (error-message-string err) version name))))
-         (sum (car (split-string (rary--download (concat url ".sha256")))))
-         (tmp (make-temp-file "rary-core" nil ".so")))
+         (sum (car (split-string (rary--download (concat url ".sha256"))))))
     (unless (equal (secure-hash 'sha256 data) (downcase (or sum "")))
       (user-error "The checksum of %s does not match.  The module is not installed" url))
+    data))
+
+;;;###autoload
+(defun rary-install-module ()
+  "Download the prebuilt modules for this platform, then load them.
+Get the libraries of `rary-core' and of the ELK module `rary-elk-core'
+and their SHA-256 checksums from the release of the package version at
+`rary-module-release-url'.  Check the checksums, then install the
+libraries in the package directory and load rary-core, or reload the
+loaded modules with `rary-reload-module'.  rary-elk.el loads the ELK
+module on first use.  Only GNU/Linux has prebuilt modules.
+`rary-build-module' builds the modules from the source."
+  (interactive)
+  (unless (eq system-type 'gnu/linux)
+    (user-error "No prebuilt module for %s.  Run M-x rary-build-module" system-type))
+  (require 'url)
+  (let* ((data (rary--download-module "rary-core"))
+         (elk (rary--download-module rary--elk-module))
+         (tmp (make-temp-file "rary-core" nil ".so")))
     (unwind-protect
         (let ((coding-system-for-write 'no-conversion)
               dest)
+          (write-region elk nil tmp nil 'silent)
+          (rary--reload-installed-elk (rary--install-module-file tmp rary--elk-module))
           (write-region data nil tmp nil 'silent)
           (setq dest (rary--install-module-file tmp))
           (if (featurep 'rary-core)
@@ -5294,6 +5348,11 @@ title, the empty hint, the guide and the hover effects.  Then it runs
 tracking again.  The hover state and the action bar start over at the
 next pointer motion.
 
+Without LIB, the ELK module rary-elk-core reloads too, from the
+library that cargo built, else from its module file in the package
+directory, when it is loaded and that library changed (see
+`rary--reload-elk-module').
+
 When the module API changed (the vectors of the nodes, new or changed
 rary-core functions), load the Elisp files of the same commit too,
 else the old Elisp calls the new module in a way it does not know.
@@ -5301,62 +5360,85 @@ After such a change, a restart of Emacs is the safe way."
   (interactive
    (list (and current-prefix-arg
               (read-file-name "Module library: " rary--directory nil t))))
-  (let* ((lib (expand-file-name
-               (or lib
-                   (let ((built (rary--cargo-library)))
-                     (if (file-exists-p built)
-                         built
-                       (expand-file-name (concat "rary-core" module-file-suffix)
-                                         rary--directory))))))
+  (let* ((default (null lib))
+         (lib (expand-file-name (or lib (rary--default-library "rary_core" "rary-core"))))
          (hash (progn (unless (file-readable-p lib)
                         (user-error "No module library %s" lib))
                       (rary--file-hash lib))))
+    (when default
+      (rary--reload-elk-module))
     (if (and (featurep 'rary-core) (equal hash rary--module-hash))
         (progn (message "The module loaded now is %s already" lib)
                nil)
-      (let* ((dir (make-temp-file "rary-core-" t))
-             (copy (expand-file-name (concat "rary-core" module-file-suffix) dir))
-             (boards (cl-remove-if-not
+      (let* ((boards (cl-remove-if-not
                       (lambda (b) (with-current-buffer b
                                     (and (derived-mode-p 'rary-mode) rary--board)))
                       (buffer-list)))
              (keys (> rary--key-clients 0))
              (free (and (fboundp 'rary-core-board-free)
                         (indirect-function 'rary-core-board-free))))
-        (unwind-protect
-            (progn
-              (copy-file lib copy)
-              (dolist (b boards)
-                (with-current-buffer b
-                  (rary--reload-settle)))
-              (when keys
-                (rary-core-key-tracking-stop))
-              ;; The old boards live on in the old library until FREE.
-              ;; When the load fails, they work on.
-              (condition-case err
-                  (module-load copy)
-                (error
-                 (when keys
-                   (rary-core-key-tracking-start))
-                 (dolist (b boards)
-                   (with-current-buffer b
-                     (rary--schedule)))
-                 (signal (car err) (cdr err))))
-              (setq rary--module-error nil
-                    rary--module-hash hash)
-              (dolist (b boards)
-                (with-current-buffer b
-                  (condition-case-unless-debug err
-                      (rary--reload-board free)
-                    (error (message "Cannot restore the board %s: %s"
-                                    (buffer-name) (error-message-string err))))))
-              (when keys
-                (rary-core-key-tracking-start))
-              (message "Reloaded the module from %s (%d %s)" lib (length boards)
-                       (if (= (length boards) 1) "board" "boards"))
-              t)
-          ;; The loaded library needs no file.
-          (delete-directory dir t))))))
+        (dolist (b boards)
+          (with-current-buffer b
+            (rary--reload-settle)))
+        (when keys
+          (rary-core-key-tracking-stop))
+        ;; The old boards live on in the old library until FREE.
+        ;; When the load fails, they work on.
+        (condition-case err
+            (rary--module-load-copy lib "rary-core")
+          (error
+           (when keys
+             (rary-core-key-tracking-start))
+           (dolist (b boards)
+             (with-current-buffer b
+               (rary--schedule)))
+           (signal (car err) (cdr err))))
+        (setq rary--module-error nil
+              rary--module-hash hash)
+        (dolist (b boards)
+          (with-current-buffer b
+            (condition-case-unless-debug err
+                (rary--reload-board free)
+              (error (message "Cannot restore the board %s: %s"
+                              (buffer-name) (error-message-string err))))))
+        (when keys
+          (rary-core-key-tracking-start))
+        (message "Reloaded the module from %s (%d %s)" lib (length boards)
+                 (if (= (length boards) 1) "board" "boards"))
+        t))))
+
+(defun rary--module-load-copy (lib name)
+  "Load a copy of the module library LIB, at the file NAME in a new directory.
+Emacs does not load the same file twice: the copy at a new file name
+rebinds each function of the module to the new code.  The old library
+stays in memory."
+  (let ((dir (make-temp-file (concat name "-") t)))
+    (unwind-protect
+        (let ((copy (expand-file-name (concat name module-file-suffix) dir)))
+          (copy-file lib copy)
+          (module-load copy))
+      ;; The loaded library needs no file.
+      (delete-directory dir t))))
+
+(defun rary--reload-elk-module (&optional lib)
+  "Load the ELK module library LIB in place of the ELK module loaded now.
+LIB defaults to the library that cargo built in the package directory,
+else to the module file rary-elk-core there.  Do nothing when no ELK
+module is loaded (rary-elk.el loads the module file on first use), or
+when LIB has the content of the loaded module.  Return non-nil when the
+module was reloaded.  The ELK module keeps no state: the copy of LIB
+that `rary--module-load-copy' loads rebinds each rary-elk-core function,
+and the next layout runs the new code."
+  (when (featurep 'rary-elk-core)
+    (let ((lib (expand-file-name
+                (or lib (rary--default-library "rary_elk_core" rary--elk-module)))))
+      (when (file-readable-p lib)
+        (let ((hash (rary--file-hash lib)))
+          (unless (equal hash rary--elk-module-hash)
+            (rary--module-load-copy lib rary--elk-module)
+            (setq rary--elk-module-hash hash)
+            (message "Reloaded the ELK module from %s" lib)
+            t))))))
 
 ;;; Demo and bench
 

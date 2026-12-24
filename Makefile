@@ -5,13 +5,16 @@ CARGO = CARGO_BUILD_JOBS=4 nice -n 10 cargo
 
 .PHONY: build test bench-render demo bench showcase install check bench-film
 
+# Both modules: rary-core and the ELK layouts, rary-elk-core (elk/).
 build:
-	$(CARGO) build --release
+	$(CARGO) build --release --workspace
 	cp target/release/library_core.so rary-core.so.tmp
 	mv -f rary-core.so.tmp rary-core.so
+	cp target/release/library_elk_core.so rary-elk-core.so.tmp
+	mv -f rary-elk-core.so.tmp rary-elk-core.so
 
 test: build
-	$(CARGO) test --release
+	$(CARGO) test --release --workspace
 	$(EMACS) -Q --batch -L . -L test --eval "(setq load-prefer-newer t)" $(foreach f,$(wildcard test/*-test.el),-l $(f)) -f ert-run-tests-batch-and-exit
 
 bench-render:

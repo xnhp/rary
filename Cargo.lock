@@ -963,12 +963,19 @@ name = "rary-core"
 version = "0.3.1"
 dependencies = [
  "cairo-rs",
- "elk-layout",
  "emacs",
  "libc",
  "pango",
  "pangocairo",
  "resvg",
+]
+
+[[package]]
+name = "rary-elk-core"
+version = "0.3.1"
+dependencies = [
+ "elk-layout",
+ "emacs",
  "serde_json",
 ]
 

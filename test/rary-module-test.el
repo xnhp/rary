@@ -1,4 +1,4 @@
-;;; rary-module-test.el --- Tests for rary-install-module  -*- lexical-binding: t; -*-
+;;; rary-module-test.el --- Tests for rary-install-module and rary-reload-module  -*- lexical-binding: t; -*-
 
 ;; SPDX-License-Identifier: GPL-3.0-or-later
 
@@ -13,24 +13,26 @@
 
 (defmacro rary-module-test--with-release (data sum &rest body)
   "Run BODY with a release that holds DATA and the checksum SUM.
-When SUM is nil, use the true checksum of DATA.  When DATA is nil,
-the release has no module.  BODY runs with `rary--directory' bound to
-an empty directory."
+DATA is the library of both modules, rary-core and the ELK module
+rary-elk-core.  When SUM is nil, use the true checksum of DATA.  When
+DATA is nil, the release has no module.  BODY runs with
+`rary--directory' bound to an empty directory."
   (declare (indent 2))
   `(let* ((root (make-temp-file "rary-release" t))
           (rary--directory (file-name-as-directory (make-temp-file "rary-pkg" t)))
           (rary-module-release-url (concat "file://" root "/v%s/"))
-          (dir (expand-file-name (concat "v" rary-version) root))
-          (name (format "rary-core-%s-linux-gnu.so"
-                        (car (split-string system-configuration "-")))))
+          (dir (expand-file-name (concat "v" rary-version) root)))
      (unwind-protect
          (progn
            (make-directory dir)
            (when ,data
-             (let ((coding-system-for-write 'no-conversion))
-               (write-region ,data nil (expand-file-name name dir) nil 'silent)
-               (write-region (concat (or ,sum (secure-hash 'sha256 ,data)) "  " name "\n")
-                             nil (expand-file-name (concat name ".sha256") dir) nil 'silent)))
+             (dolist (module '("rary-core" "rary-elk-core"))
+               (let ((coding-system-for-write 'no-conversion)
+                     (name (format "%s-%s-linux-gnu.so" module
+                                   (car (split-string system-configuration "-")))))
+                 (write-region ,data nil (expand-file-name name dir) nil 'silent)
+                 (write-region (concat (or ,sum (secure-hash 'sha256 ,data)) "  " name "\n")
+                               nil (expand-file-name (concat name ".sha256") dir) nil 'silent))))
            ,@body)
        (delete-directory root t)
        (delete-directory rary--directory t))))
@@ -39,19 +41,21 @@ an empty directory."
   "Bytes of a fake module: a newline first, a NUL, CR LF, a blank line.")
 
 (ert-deftest rary-module-test-install ()
+  "Both modules land in the package directory."
   (rary-module-test--with-release rary-module-test--data nil
     (rary-install-module)
-    (with-temp-buffer
-      (set-buffer-multibyte nil)
-      (insert-file-contents-literally
-       (expand-file-name (concat "rary-core" module-file-suffix) rary--directory))
-      (should (equal (buffer-string) rary-module-test--data)))))
+    (dolist (module '("rary-core" "rary-elk-core"))
+      (with-temp-buffer
+        (set-buffer-multibyte nil)
+        (insert-file-contents-literally
+         (expand-file-name (concat module module-file-suffix) rary--directory))
+        (should (equal (buffer-string) rary-module-test--data))))))
 
 (ert-deftest rary-module-test-bad-checksum ()
   (rary-module-test--with-release rary-module-test--data (make-string 64 ?0)
     (should (string-match-p "checksum"
                             (cadr (should-error (rary-install-module) :type 'user-error))))
-    (should-not (directory-files rary--directory nil "rary-core"))))
+    (should-not (directory-files rary--directory nil "rary-"))))
 
 (ert-deftest rary-module-test-no-release ()
   (rary-module-test--with-release nil nil

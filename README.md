@@ -149,7 +149,8 @@ The script does these steps:
    (`scripts/install-emacs-canvas.sh`). It fetches only that commit,
    not the full Emacs history. It does not touch the Emacs of your
    system.
-4. It builds the module `rary-core.so` with cargo.
+4. It builds the modules `rary-core.so` and `rary-elk-core.so` (the
+   ELK layouts) with cargo.
 5. It runs a self test: it makes the demo board of 500 cards in batch.
 
 At the end it prints the command that starts the demo:
@@ -215,21 +216,28 @@ This installs the Lisp files and the autoloads of `rary-demo`,
 have the module yet. A board then signals an error that names the two
 ways to get it:
 
-- `M-x rary-build-module` runs `cargo build --release` in the package
-  directory (`~/.emacs.d/elpa/rary/`), shows the output in a
-  compilation buffer, then installs and loads `rary-core.so`. It needs
+- `M-x rary-build-module` runs `cargo build --release --workspace` in
+  the package directory (`~/.emacs.d/elpa/rary/`), shows the output in
+  a compilation buffer, then installs `rary-core.so` and
+  `rary-elk-core.so` and loads `rary-core.so`. It needs
   Rust and the Cairo and Pango development packages (Debian and
   Ubuntu: `build-essential pkg-config libcairo2-dev libpango1.0-dev`).
   The first build took 35 s to 56 s in the tests.
 - `M-x rary-install-module` downloads the prebuilt module of the
   GitHub release `v` + the package version (for example
-  `rary-core-x86_64-linux-gnu.so` and its `.sha256` file from release
-  `v0.3.1`). It checks the SHA-256 sum before it installs the file.
+  `rary-core-x86_64-linux-gnu.so`, `rary-elk-core-x86_64-linux-gnu.so`
+  and their `.sha256` files from release `v0.3.1`). It checks the
+  SHA-256 sums before it installs the files.
   The prebuilt module needs glibc 2.30 or later (Debian 11, Ubuntu
   20.04 and later). Only GNU/Linux on x86_64 has a prebuilt module.
 
-When a module is already loaded, the two commands replace the file and
-tell you to restart Emacs.
+When a module is already loaded, the two commands replace the files
+and reload it (see `rary-reload-module` under Development).
+
+rary has two modules. `rary-core` draws the boards. `rary-elk-core`
+holds the [ELK layouts](#elk-layouts), and `rary-elk.el` loads it on
+the first layout: `rary-core` builds and loads without the large ELK
+crate.
 
 ### Use rary from your Emacs
 
@@ -2149,9 +2157,11 @@ node of a selection of two or more nodes. `rary-mode` loads
 The call waits for the layout. SPOrE takes about 0.3 s for 200
 heavily overlapping cards on the test machine, Layered about 10 ms for
 200 cards with 250 edges. A few cards take a few milliseconds. The
-module gets the graph as the ELK JSON of elkjs
-(`rary-core-elk-layout`, see
-[docs/module-api.md](docs/module-api.md), "ELK layouts").
+module of its own, `rary-elk-core.so`, gets the graph as the ELK JSON
+of elkjs (`rary-elk-core-layout`, see
+[docs/module-api.md](docs/module-api.md), "ELK layouts"). The first
+layout loads that module; without it, a layout signals an error that
+names `M-x rary-build-module`.
 
 ## Showcase
 
@@ -2498,8 +2508,12 @@ function: a board file cannot name a function to call.
 
 ## Development
 
-- `make build`: build the module and copy it to `rary-core.so`.
-- `make test`: build, then run the Rust tests and the ERT tests.
+- `make build`: build both modules and copy them to `rary-core.so` and
+  `rary-elk-core.so`. The cargo workspace has `rary-core` at the root
+  and the ELK module in `elk/`; the release profile strips the
+  symbols.
+- `make test`: build, then run the Rust tests of both crates and the
+  ERT tests.
 - `make demo`: build, then start Emacs with `rary-demo`.
 - `make showcase`: build, then play the film of `rary-showcase`.
 - `make bench`: build, then measure pan, zoom and drag in Emacs.
@@ -2531,6 +2545,13 @@ with `C-u` it asks for the file. When the file has the content of the
 module that is loaded now (the same SHA-256 checksum), it does
 nothing. `rary-build-module` and `rary-install-module` call it when a
 module is loaded already.
+
+Without `C-u`, it also reloads the ELK module `rary-elk-core` when
+it is loaded and its library changed (`target/release/library_elk_core.so`,
+else `rary-elk-core.so`). That module keeps no state: the loaded copy
+rebinds the `rary-elk-core-*` functions and the next layout runs the
+new code. `rary-build-module` and `rary-install-module` reload it from
+the file they installed.
 
 Emacs cannot unload a module, and it does not load the same file
 twice (glibc gives back the loaded library for the same path or

@@ -8,8 +8,7 @@ license = "GPL-3.0-or-later"
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
-# emacs-32-experimental: canvas_data support and a load-time check for Emacs 32.
-emacs = { version = "0.23", features = ["emacs-32-experimental"] }
+emacs = { workspace = true }
 cairo-rs = { version = "0.22", features = ["png", "svg", "v1_16"] }
 pango = { version = "0.22", features = ["v1_44"] }
 pangocairo = "0.22"
@@ -17,11 +16,17 @@ pangocairo = "0.22"
 resvg = { version = "0.50", default-features = false }
 # dlsym, for the GDK functions of the Emacs process (keys.rs). Already a dependency of glib.
 libc = "0.2"
-# ELK layouts (rary-elk.el): the Rust port of the Eclipse Layout Kernel, with the
-# ELK JSON graph of elkjs.
-elk-layout = "0.12.7"
-# The list of ELK algorithms comes as JSON. Already a dependency of elk-layout.
-serde_json = "1"
+
+# The ELK layouts are the second module rary-elk-core (elk/): rary-core
+# builds and links without the large elk-layout crate.
+[workspace]
+members = ["elk"]
+
+[workspace.dependencies]
+# emacs-32-experimental: canvas_data support and a load-time check for Emacs 32.
+emacs = { version = "0.23", features = ["emacs-32-experimental"] }
 
 [profile.release]
 opt-level = 3
+# Without symbols the modules are smaller and link faster.
+strip = true

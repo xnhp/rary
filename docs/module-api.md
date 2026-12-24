@@ -2,7 +2,8 @@
 
 This file is the contract between the Elisp side (`rary.el`) and the Rust
 module (`rary-core`). The Elisp side owns the model. The module keeps a copy
-of the scene, draws it, and answers geometry questions.
+of the scene, draws it, and answers geometry questions. The ELK layouts are
+in a second module, `rary-elk-core` (last section).
 
 Rules:
 
@@ -1164,24 +1165,6 @@ each frame. A board has at most one layout.
   layout`, a grid start with a chain and a link from I to I + 40): 0.1 ms
   for 150 nodes, 0.5 ms for 500, 3.9 ms for 2000, 13.6 ms for 5000.
 
-## ELK layouts
-
-The layouts of `rary-elk.el` run in the module, by the crate
-`elk-layout`, the Rust port of the Eclipse Layout Kernel. The graph is
-the ELK JSON graph of elkjs, in and out. The functions need no board.
-
-| Function | Effect |
-|---|---|
-| `(rary-core-elk-layout GRAPH)` | Lay out GRAPH, an ELK JSON graph as a string, and return the laid-out graph as a JSON string. The algorithm and its options are the `layoutOptions` of GRAPH, such as `"elk.algorithm": "org.eclipse.elk.sporeOverlap"`. A graph that is not valid JSON, an unknown algorithm or a failed layout is an error with the message of ELK. The call returns when the layout is done. |
-| `(rary-core-elk-algorithms)` | The IDs of the ELK algorithms, a list of strings such as `"org.eclipse.elk.layered"`. |
-
-- The children of GRAPH have `x`, `y`, `width` and `height`, the edges
-  `sources` and `targets`. SPOrE and the interactive strategies take
-  the given `x` and `y` as the start. The result is shifted to the
-  origin plus `elk.padding`.
-- A failed layout also prints the panic of ELK on the standard error
-  of Emacs.
-
 ## Keys
 
 Emacs gives no key release to Lisp, and the key repeat of the system
@@ -1210,3 +1193,26 @@ now, for games. They do not change the keys that Emacs gets.
   built for X with GTK, the start returns t but no key arrives: that Emacs
   reads the X key events itself. `rary-key-tracking-start` starts only on a
   pgtk frame.
+
+## ELK layouts (module `rary-elk-core`)
+
+The layouts of `rary-elk.el` run in a second module, `rary-elk-core`
+(crate `elk/` of the cargo workspace), by the crate `elk-layout`, the Rust
+port of the Eclipse Layout Kernel. A module of its own, so `rary-core`
+builds and links without `elk-layout`. `rary-elk.el` loads it on the first
+layout; `make build`, `rary-build-module` and `rary-install-module` put
+`rary-elk-core.so` next to `rary-core.so`. The module keeps no state, so
+`rary-reload-module` reloads it by loading a copy. The graph is the ELK
+JSON graph of elkjs, in and out. The functions need no board.
+
+| Function | Effect |
+|---|---|
+| `(rary-elk-core-layout GRAPH)` | Lay out GRAPH, an ELK JSON graph as a string, and return the laid-out graph as a JSON string. The algorithm and its options are the `layoutOptions` of GRAPH, such as `"elk.algorithm": "org.eclipse.elk.sporeOverlap"`. A graph that is not valid JSON, an unknown algorithm or a failed layout is an error with the message of ELK. The call returns when the layout is done. |
+| `(rary-elk-core-algorithms)` | The IDs of the ELK algorithms, a list of strings such as `"org.eclipse.elk.layered"`. |
+
+- The children of GRAPH have `x`, `y`, `width` and `height`, the edges
+  `sources` and `targets`. SPOrE and the interactive strategies take
+  the given `x` and `y` as the start. The result is shifted to the
+  origin plus `elk.padding`.
+- A failed layout also prints the panic of ELK on the standard error
+  of Emacs.

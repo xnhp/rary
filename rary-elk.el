@@ -6,10 +6,12 @@
 
 ;; Lay out the selected nodes of a board with an algorithm of the
 ;; Eclipse Layout Kernel (ELK, https://eclipse.dev/elk/).  The layout
-;; runs in the module, by elk-layout, the Rust port of ELK
-;; (https://github.com/openedges/elk-rs), with the ELK JSON graph of
-;; elkjs.  The call waits for the layout: a few cards take a few
-;; milliseconds, SPOrE on 200 overlapping cards about 0.3 s.
+;; runs in the second module of rary, `rary-elk-core', by elk-layout,
+;; the Rust port of ELK (https://github.com/openedges/elk-rs), with the
+;; ELK JSON graph of elkjs.  The first layout loads that module, which
+;; `rary-build-module' builds and installs next to rary-core.  The call
+;; waits for the layout: a few cards take a few milliseconds, SPOrE on
+;; 200 overlapping cards about 0.3 s.
 ;;
 ;; - `rary-elk-remove-overlaps' (O) pushes overlapping cards apart and
 ;;   keeps their arrangement (ELK SPOrE overlap removal).  SPOrE may
@@ -20,7 +22,7 @@
 ;;   Rectangle Packing).
 ;; - `rary-elk-layout' (A) runs any ELK algorithm with any options;
 ;;   interactively, it offers the algorithms of the module
-;;   (`rary-core-elk-algorithms').
+;;   (`rary-elk-core-algorithms').
 ;;
 ;; Only the selected nodes take part (all nodes when less than two are
 ;; selected); the other nodes do not move and the layout does not see
@@ -39,8 +41,8 @@
 (require 'rary)
 
 (declare-function rary-core-move-node "rary-core" (board id x y))
-(declare-function rary-core-elk-layout "rary-core" (graph))
-(declare-function rary-core-elk-algorithms "rary-core" ())
+(declare-function rary-elk-core-layout "rary-elk-core" (graph))
+(declare-function rary-elk-core-algorithms "rary-elk-core" ())
 
 (defgroup rary-elk nil
   "ELK layouts on rary boards."
@@ -51,15 +53,38 @@
   :type 'number)
 
 (defun rary-elk--check-module ()
-  "Signal a `user-error' when the module has no ELK layouts."
-  (unless (fboundp 'rary-core-elk-layout)
-    (user-error "The rary-core module has no ELK layouts.  Run M-x rary-build-module")))
+  "Load the ELK module `rary-elk-core' unless it is loaded.
+Signal a `user-error' when it cannot be loaded.  The module file is
+rary-elk-core in the package directory (`rary-build-module' and
+`rary-install-module' put it there).  `rary-reload-module',
+`rary-build-module' and `rary-install-module' reload a loaded ELK
+module when its library changed, without a restart of Emacs."
+  (unless (featurep 'rary-elk-core)
+    (rary-elk--require 'rary-elk-core)
+    (setq rary--elk-module-hash (rary--feature-file-hash 'rary-elk-core))))
+
+(defun rary-elk--require (module)
+  "Load MODULE, the feature of the ELK module, from the `load-path'.
+Signal a `user-error' that names `rary-build-module' when it cannot."
+  (condition-case err
+      (require module)
+    (file-missing
+     (user-error "The ELK layouts need the module %s, which is not built.  \
+Run M-x rary-build-module (it needs cargo) or M-x rary-install-module" module))
+    (error
+     (user-error "Cannot load the ELK module %s: %s.  Run M-x rary-build-module"
+                 module (error-message-string err)))))
+
+(defun rary-elk--module-p ()
+  "Return non-nil when the ELK module is loaded or a module file is there."
+  (or (featurep 'rary-elk-core)
+      (locate-file rary--elk-module load-path (list module-file-suffix))))
 
 (defun rary-elk--run (graph)
   "Lay out GRAPH, an ELK JSON graph as an alist, in the module.
 Return the graph that ELK returned, as an alist."
   (rary-elk--check-module)
-  (json-parse-string (rary-core-elk-layout (json-encode graph)) :object-type 'alist))
+  (json-parse-string (rary-elk-core-layout (json-encode graph)) :object-type 'alist))
 
 (defun rary-elk--items (node-ids)
   "Return the vector of nodes of an ELK layout of NODE-IDS.
@@ -202,7 +227,7 @@ nodes are selected), all nodes take part.  The layout runs in the
 module, then the cards glide to their places."
   (interactive (progn
                  (rary-elk--check-module)
-                 (list (completing-read "ELK algorithm: " (rary-core-elk-algorithms) nil t)
+                 (list (completing-read "ELK algorithm: " (rary-elk-core-algorithms) nil t)
                        (and (cdr (rary-selected-nodes)) (rary-selected-nodes)))))
   (rary--check)
   (let ((items (rary-elk--items node-ids)))
@@ -244,7 +269,7 @@ selected."
 (defun rary-elk--layout-menu ()
   "Return the Layout submenu: `rary-layout' and the ELK layouts."
   (let ((map (make-sparse-keymap "Layout"))
-        (elk '(fboundp 'rary-core-elk-layout)))
+        (elk '(rary-elk--module-p)))
     (define-key-after map [rary-layout] '(menu-item "Force layout" rary-layout))
     (define-key-after map [rary-elk-remove-overlaps]
       `(menu-item "Remove overlaps" rary-elk-remove-overlaps :enable ,elk))

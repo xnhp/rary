@@ -38,4 +38,6 @@ jobs:
       - uses: actions/upload-artifact@v7
         with:
           name: rary-core-x86_64-linux-gnu
-          path: rary-core.so
+          path: |
+            rary-core.so
+            rary-elk-core.so

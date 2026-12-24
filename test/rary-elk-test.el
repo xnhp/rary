@@ -5,8 +5,8 @@
 ;;; Commentary:
 
 ;; Run with `make test'.  The graph that `rary-elk-layout' gives to
-;; ELK and the motion of its result; two tests run ELK in the module
-;; and are skipped with a module without ELK layouts.  Then the keys
+;; ELK and the motion of its result; two tests run ELK in the ELK
+;; module rary-elk-core and are skipped when it is not built.  Then the keys
 ;; and the Layout submenu of the context menu.
 
 ;;; Code:
@@ -16,8 +16,14 @@
 (require 'rary-group)
 (require 'rary-elk)
 
-(declare-function rary-core-elk-layout "rary-core" (graph))
-(declare-function rary-core-elk-algorithms "rary-core" ())
+(declare-function rary-elk-core-layout "rary-elk-core" (graph))
+(declare-function rary-elk-core-algorithms "rary-elk-core" ())
+
+(defun rary-elk-test--module-p ()
+  "Load the ELK module and return non-nil, or return nil when it is not built."
+  (ignore-error user-error
+    (rary-elk--check-module)
+    t))
 
 (defmacro rary-elk-test--with-board (&rest body)
   "Run BODY in a new board buffer."
@@ -80,7 +86,7 @@
 
 (ert-deftest rary-elk-remove-overlaps-in-module ()
   "ELK in the module moves overlapping cards apart, at once."
-  (skip-unless (fboundp 'rary-core-elk-layout))
+  (skip-unless (rary-elk-test--module-p))
   (rary-elk-test--with-board
    (rary-add-node :id "a" :x 0 :y 0 :w 200 :h 100)
    (rary-add-node :id "b" :x 50 :y 20 :w 200 :h 100)
@@ -91,11 +97,37 @@
 
 (ert-deftest rary-elk-module-errors-and-algorithms ()
   "The module lists SPOrE and Layered, and an unknown algorithm is an error."
-  (skip-unless (fboundp 'rary-core-elk-algorithms))
-  (let ((ids (rary-core-elk-algorithms)))
+  (skip-unless (rary-elk-test--module-p))
+  (let ((ids (rary-elk-core-algorithms)))
     (should (member "org.eclipse.elk.sporeOverlap" ids))
     (should (member "org.eclipse.elk.layered" ids)))
-  (should-error (rary-core-elk-layout "{\"id\": \"root\", \"children\": [")))
+  (should-error (rary-elk-core-layout "{\"id\": \"root\", \"children\": [")))
+
+(ert-deftest rary-elk-module-missing ()
+  "Without the ELK module, a layout is a user error that names the build command."
+  (let* ((dir (file-name-as-directory (make-temp-file "rary-elk-test" t)))
+         (load-path (list dir)))
+    (unwind-protect
+        (should (string-match-p "rary-build-module"
+                                (cadr (should-error (rary-elk--require 'rary-elk-test-no-module)
+                                                    :type 'user-error))))
+      (delete-directory dir t))))
+
+(ert-deftest rary-elk-module-reload ()
+  "A changed ELK library loads from a copy and rebinds the functions.
+A library with the content of the loaded module reloads nothing."
+  (skip-unless (rary-elk-test--module-p))
+  (let ((file (locate-file rary--elk-module load-path (list module-file-suffix)))
+        (fn (symbol-function 'rary-elk-core-layout))
+        ;; A copy has the content of the loaded module: forget its checksum.
+        (rary--elk-module-hash "other"))
+    (should (rary--reload-elk-module file))
+    (should-not (eq (symbol-function 'rary-elk-core-layout) fn))
+    (should (equal rary--elk-module-hash (rary--file-hash file)))
+    (should (member "org.eclipse.elk.layered" (rary-elk-core-algorithms)))
+    (setq fn (symbol-function 'rary-elk-core-layout))
+    (should-not (rary--reload-elk-module file))
+    (should (eq (symbol-function 'rary-elk-core-layout) fn))))
 
 ;;; Menu and keys
 

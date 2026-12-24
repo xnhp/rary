@@ -31,16 +31,20 @@ jobs:
         run: |
           curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal
           . "$HOME/.cargo/env"
-          cargo build --release
-          name=rary-core-x86_64-linux-gnu.so
-          cp target/release/library_core.so "$name"
-          sha256sum "$name" > "$name.sha256"
-          objdump -T "$name" | grep -o 'GLIBC_[0-9.]*' | sort -uV | tail -1
+          cargo build --release --workspace
+          for crate in rary_core rary_elk_core; do
+            name=$(echo "$crate" | tr _ -)-x86_64-linux-gnu.so
+            cp "target/release/lib$crate.so" "$name"
+            sha256sum "$name" > "$name.sha256"
+            objdump -T "$name" | grep -o 'GLIBC_[0-9.]*' | sort -uV | tail -1
+          done
 
       - uses: actions/upload-artifact@v7
         with:
           name: release
-          path: rary-core-x86_64-linux-gnu.so*
+          path: |
+            rary-core-x86_64-linux-gnu.so*
+            rary-elk-core-x86_64-linux-gnu.so*
 
   publish:
     needs: module
@@ -59,4 +63,5 @@ jobs:
         run: |
           gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 \
             || gh release create "$GITHUB_REF_NAME" --verify-tag --title "$GITHUB_REF_NAME" --notes "See CHANGELOG.md."
-          gh release upload "$GITHUB_REF_NAME" rary-core-x86_64-linux-gnu.so rary-core-x86_64-linux-gnu.so.sha256 --clobber
+          gh release upload "$GITHUB_REF_NAME" rary-core-x86_64-linux-gnu.so rary-core-x86_64-linux-gnu.so.sha256 \
+            rary-elk-core-x86_64-linux-gnu.so rary-elk-core-x86_64-linux-gnu.so.sha256 --clobber

@@ -1,7 +1,17 @@
-//! ELK layouts for `rary-elk.el`, by the Rust port of the Eclipse Layout Kernel
-//! (crate `elk-layout`). The graph goes in and out as the ELK JSON graph of elkjs.
+//! The Emacs module `rary-elk-core`: ELK layouts for `rary-elk.el`, by the Rust port
+//! of the Eclipse Layout Kernel (crate `elk-layout`). The graph goes in and out as the
+//! ELK JSON graph of elkjs. A module of its own, so `rary-core` builds and links
+//! without `elk-layout`. It keeps no state: a reload of a copy just redefines the
+//! functions.
 
 use emacs::{defun, Env, Error, IntoLisp, Result, Value};
+
+emacs::plugin_is_GPL_compatible!();
+
+#[emacs::module(name = "rary-elk-core")]
+fn init(_: &Env) -> Result<()> {
+    Ok(())
+}
 
 /// The laid-out graph of the ELK JSON graph GRAPH, as a JSON string.
 /// The algorithm and its options are the `layoutOptions` of GRAPH.

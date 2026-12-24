@@ -47,8 +47,9 @@ it may look at the board, for example `rary-dark-p'.  The CSS goes into
 a style element after the viewer's own, so its rules win over those
 with the same selectors: html and body (the page and its font), #side
 (the list of frames), #side h1 (the title), #side a and #side a.on
-(the entries and the one shown), #side a .prefix (the dimmed title
-prefix of a frame, see `rary-node'), #side p (the help text) and #view
+(the entries and the one shown), #side a .prefix (the bold title
+prefix of a frame, see `rary-node'), #side a .after-prefix (the dimmed
+title after it), #side p (the help text) and #view
 (the area of the board, whose background is the board's).  It must
 not load anything from the network for the file to stay
 self-contained."
@@ -199,7 +200,8 @@ body { display: flex; background: %s; }
 #side h1 { font-size: 14px; margin: 0 16px 8px; color: #333; }
 #side a { display: block; padding: 6px 16px; color: #2563eb; text-decoration: none; cursor: pointer; line-height: 1.3; }
 #side a:hover, #side a.on { background: #eff6ff; }
-#side a .prefix { opacity: 0.55; }
+#side a .prefix { font-weight: bold; }
+#side a .after-prefix { opacity: 0.55; }
 #side p { margin: 16px 16px 0; color: #777; font-size: 12px; line-height: 1.4; }
 #view { flex: 1; position: relative; cursor: grab; touch-action: none; }
 #view.drag { cursor: grabbing; }
@@ -282,9 +284,11 @@ the head of `rary-export-html-style' and `rary-export-html-head'.")
     var a = document.createElement('a');
     if (prefix) {
       var s = document.createElement('span'); s.className = 'prefix'; s.textContent = prefix;
-      a.appendChild(s); a.appendChild(document.createTextNode(' '));
+      var t = document.createElement('span'); t.className = 'after-prefix'; t.textContent = text;
+      a.appendChild(s); a.appendChild(document.createTextNode(' ')); a.appendChild(t);
+    } else {
+      a.appendChild(document.createTextNode(text));
     }
-    a.appendChild(document.createTextNode(text));
     a.onclick = function () { links.forEach(function (l) { l.classList.remove('on'); }); a.classList.add('on'); show(box.x, box.y, box.w, box.h); };
     side.appendChild(a); links.push(a); return a;
   }

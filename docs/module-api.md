@@ -44,10 +44,11 @@ Node vector: `[ID X Y W H TITLE MARKUP KIND COLOR]`,
   `rary-core-text-height` counts it. A frame, an image and a caption show
   no footer. An empty string or no element means no footer.
 - `TITLE-PREFIX`: plain string, optional. A non-empty string shows before
-  the title of a `"card"`, a `"text"` node or a `"frame"`, on the title
-  line, in the regular weight and a color between the body text color and
-  the fill (the background for a frame), then a space and the title. The
-  two share the width of the title line, with one ellipsis. An image and a
+  the title of a `"card"`, a `"text"` node or a `"frame"`, in the bold
+  look of a title, then a space and the title in the regular weight, a
+  smaller size and a color between the body text color and the fill (the
+  background for a frame). The two wrap to a second line, which ends
+  with an ellipsis when it is too long. An image and a
   caption show no prefix. An empty string or no element means no prefix.
 
 Edge vector: `[ID FROM-ID TO-ID LABEL KIND]`

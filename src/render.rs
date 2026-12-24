@@ -127,8 +127,9 @@ pub struct Node {
     pub color: Option<u32>,
     /// Plain text of one line at the bottom of a card or a text node. Empty means no footer.
     pub footer: String,
-    /// Plain text before the title of a card, a text node or a frame, on its line, in a dim
-    /// color and the regular weight, with a space before the title. Empty means no prefix.
+    /// Plain text before the title of a card, a text node or a frame, a key such as a slug:
+    /// the prefix takes the bold title look, and the title after it a dim color, the regular
+    /// weight, a smaller size and up to two lines. Empty means no prefix.
     pub title_prefix: String,
 }
 
@@ -416,7 +417,8 @@ struct Text {
     footer_h: f64,
     /// Bytes of the title text that are the title prefix and its space, 0 without a prefix.
     prefix: u32,
-    /// The color of the prefix that the title layout has now, None before the first draw.
+    /// The color of the title after the prefix that the title layout has now, None before
+    /// the first draw.
     prefix_ink: Cell<Option<u32>>,
 }
 
@@ -623,9 +625,13 @@ const PAD: f64 = 10.0;
 const RADIUS: f64 = 8.0;
 /// Spacing of the background dots in world units. It doubles until it is GRID_MIN_PX or more.
 const GRID: f64 = 24.0;
-/// The share of the fill (of the background for a frame) in the color of a title prefix,
-/// mixed with the body text color.
+/// The share of the fill (of the background for a frame) in the color of the title after a
+/// title prefix, mixed with the body text color.
 const PREFIX_DIM: f64 = 0.4;
+/// Size of the title after a title prefix, a part of the title size.
+const PREFIXED_TITLE_SIZE: f64 = 0.9;
+/// Line count of a title with a title prefix. A longer one ends with an ellipsis.
+const PREFIXED_TITLE_LINES: i32 = 2;
 /// Space between the title and the body, in world units.
 const TITLE_GAP: f64 = 4.0;
 /// Space between a frame and its title, in world units.
@@ -823,9 +829,10 @@ fn new_layout(pango: &pango::Context, font: &pango::FontDescription, width: f64)
 }
 
 /// Set the title text of node N in the title layout L: the title, or the title prefix, a
-/// space and the title, with the prefix in the regular weight. Return the bytes of the
-/// prefix and its space, 0 without a prefix. The color of the prefix comes with the draw
-/// (see `prefix_ink`).
+/// space and the title, which wraps to `PREFIXED_TITLE_LINES` lines, with the title after
+/// the prefix in the regular weight and at `PREFIXED_TITLE_SIZE`. Return the bytes of the
+/// prefix and its space, 0 without a prefix. The color of the title after the prefix comes
+/// with the draw (see `prefix_ink`).
 fn set_title(l: &pango::Layout, n: &Node) -> u32 {
     if n.title_prefix.is_empty() {
         l.set_text(&n.title);
@@ -833,31 +840,34 @@ fn set_title(l: &pango::Layout, n: &Node) -> u32 {
     }
     let text = format!("{} {}", n.title_prefix, n.title);
     l.set_text(&text);
-    let end = (n.title_prefix.len() + 1) as u32;
-    l.set_attributes(Some(&prefix_attrs(end, None)));
-    end
+    l.set_wrap(pango::WrapMode::WordChar);
+    l.set_height(-PREFIXED_TITLE_LINES);
+    let start = (n.title_prefix.len() + 1) as u32;
+    l.set_attributes(Some(&prefix_attrs(start, None)));
+    start
 }
 
-/// The attributes of a title with a prefix of END bytes: the regular weight, and the color
-/// INK when there is one.
-fn prefix_attrs(end: u32, ink: Option<u32>) -> pango::AttrList {
+/// The attributes of a title with a prefix of START bytes, for the title after the prefix:
+/// the regular weight, `PREFIXED_TITLE_SIZE`, and the color INK when there is one.
+fn prefix_attrs(start: u32, ink: Option<u32>) -> pango::AttrList {
     let attrs = pango::AttrList::new();
     let mut weight = pango::AttrInt::new_weight(pango::Weight::Normal);
-    weight.set_start_index(0);
-    weight.set_end_index(end);
+    weight.set_start_index(start);
     attrs.insert(weight);
+    let mut size = pango::AttrFloat::new_scale(PREFIXED_TITLE_SIZE);
+    size.set_start_index(start);
+    attrs.insert(size);
     if let Some(c) = ink {
         let ch = |s: u32| (((c >> s) & 0xff) * 257) as u16;
         let mut fg = pango::AttrColor::new_foreground(ch(16), ch(8), ch(0));
-        fg.set_start_index(0);
-        fg.set_end_index(end);
+        fg.set_start_index(start);
         attrs.insert(fg);
     }
     attrs
 }
 
-/// Give the title prefix of TEXT the color INK. A change of the color only: the layout
-/// keeps its size. Nothing to do without a prefix or when it has INK already.
+/// Give the title after the title prefix of TEXT the color INK. A change of the color only:
+/// the layout keeps its size. Nothing to do without a prefix or when it has INK already.
 fn prefix_ink(text: &Text, ink: u32) {
     if text.prefix > 0 && text.prefix_ink.get() != Some(ink) {
         text.title.set_attributes(Some(&prefix_attrs(text.prefix, Some(ink))));
@@ -3313,7 +3323,7 @@ impl Scene {
                         cr.clip();
                     }
                     if text.title_h > 0.0 {
-                        // The prefix is dimmer than the body text.
+                        // The title after a prefix is dimmer than the body text.
                         prefix_ink(text, mix(text_c, fill, PREFIX_DIM));
                         text_at(x + PAD, y + PAD);
                         rgb(cr, title_c);
@@ -3794,7 +3804,7 @@ mod tests {
         let (plain_w, plain_h) = (units(s.text(0).title.size().0), s.text_height("a").unwrap());
         s.put_node(Node { title: title.into(), title_prefix: "silver-crow".into(), w: 400.0, ..node("a", 0.0, 0.0) });
         let t = s.text(0);
-        // One line: the prefix, a space, the title. The prefix is in the regular weight.
+        // One line: the prefix, a space, the title. The title is in the regular weight.
         assert_eq!(t.title.text().as_str(), "silver-crow Disposal saves");
         assert_eq!(t.prefix, 12);
         assert!(units(t.title.size().0) > plain_w + 20.0);
@@ -3803,15 +3813,20 @@ mod tests {
         let weights: Vec<_> = t.title.attributes().unwrap().attributes().iter()
             .filter_map(|a| a.downcast_ref::<pango::AttrInt>().map(|w| (w.start_index(), w.end_index(), w.value())))
             .collect();
-        assert_eq!(weights, vec![(0, 12, 400)]);
+        assert_eq!(weights, vec![(12, u32::MAX, 400)]);
         assert_eq!(s.text_height("a").unwrap(), plain_h);
         // A prefix alone is a title line.
         s.put_node(Node { title: String::new(), title_prefix: "silver-crow".into(), ..node("p", 0.0, 0.0) });
         assert!(s.text(s.index["p"]).title_h > 0.0);
-        // Narrow: the prefix and the title end with one ellipsis, within the card.
-        s.put_node(Node { title: title.into(), title_prefix: "silver-crow".into(), w: 120.0, ..node("n", 0.0, 0.0) });
+        // Narrow: the title wraps to a second line, and a longer one ends there with an
+        // ellipsis, within the card.
+        s.put_node(Node { title: title.into(), title_prefix: "silver-crow".into(), w: 160.0, ..node("n", 0.0, 0.0) });
         let t = s.text(s.index["n"]);
-        assert!(t.title.is_ellipsized() && t.fits);
+        assert!(t.title.line_count() == 2 && !t.title.is_ellipsized() && t.fits);
+        let long = "Disposal saves the workflow before the session ends";
+        s.put_node(Node { title: long.into(), title_prefix: "silver-crow".into(), w: 160.0, ..node("n", 0.0, 0.0) });
+        let t = s.text(s.index["n"]);
+        assert!(t.title.line_count() == 2 && t.title.is_ellipsized() && t.fits);
         // A plain title has no attributes.
         s.put_node(Node { title: title.into(), w: 400.0, ..node("a", 0.0, 0.0) });
         assert!(s.text(0).title.attributes().is_none_or(|a| a.attributes().is_empty()));
@@ -3819,7 +3834,7 @@ mod tests {
     }
 
     #[test]
-    fn title_prefix_is_dimmer_than_the_title() {
+    fn title_after_a_prefix_is_dimmer_than_the_prefix() {
         let mut s = Scene::default();
         s.put_node(Node { title: "Title".into(), title_prefix: "slug-word".into(), w: 300.0, h: 40.0, ..node("a", 0.0, 0.0) });
         let v = View { x: 0.0, y: 0.0, zoom: 2.0 };
@@ -3833,11 +3848,11 @@ mod tests {
             (0..80).flat_map(|y| (x0..x1).map(move |x| (x, y))).map(|(x, y)| px[y * 600 + x] & 0xffffff)
                 .min_by(|a, b| luminance(*a).total_cmp(&luminance(*b))).unwrap()
         };
-        // The prefix: no pixel darker than its color. The title: the title color.
+        // The prefix: the title color. The title after it: no pixel darker than its color.
         let p = darkest((PAD * 2.0) as usize + 2, split as usize - 2);
-        assert!(near(p, ink, 24), "{p:06x} {ink:06x}");
+        assert!(near(p, th.title, 24), "{p:06x}");
         let q = darkest(split as usize + 2, 400);
-        assert!(near(q, th.title, 24), "{q:06x}");
+        assert!(near(q, ink, 24), "{q:06x} {ink:06x}");
     }
 
     #[test]

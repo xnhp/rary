@@ -2277,13 +2277,14 @@ example `(rary-update-node "n1" :footer "opus · 38 s · $0.04")`. The
 node editor does not show it, `rary-node-fit-height` counts it, and
 the board file saves it. The node key `:title-prefix` (a string or
 nil, accessor `rary-node-title-prefix`) shows a short text before the
-title of a `card`, a `text` node or a `frame`, on the title line, in
-the regular weight and a color dimmer than the body text (mixed from
-the text color and the fill), then a space and the title as before,
-for example the name under which the node is known elsewhere:
+title of a `card`, a `text` node or a `frame`, for example the name
+under which the node is known elsewhere:
 `(rary-add-node :title "Disposal saves" :title-prefix "silver-crow")`.
-The prefix and the title share the title line: a long one ends with an
-ellipsis. Image and caption nodes do not show it. `rary-search` finds
+The prefix takes the bold look of a title; the title after it, behind a
+space, is in the regular weight, a smaller size and a color dimmer than
+the body text (mixed from the text color and the fill). Prefix and
+title wrap to a second line, which ends with an ellipsis when it is
+too long. Image and caption nodes do not show it. `rary-search` finds
 a node by its prefix, undo restores it, the board file saves it, and
 the PNG and SVG exports and the frame list of the HTML viewer show it
 dimmed. `rary-show-popover`

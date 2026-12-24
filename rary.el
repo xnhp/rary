@@ -293,9 +293,11 @@ the look of a `card' (see `rary--style-p' for the keys).  FOOTER is nil
 or a one line string: a small dim text at the bottom of a `card' or a
 `text' node, under the text.  A long footer ends with an ellipsis.
 TITLE-PREFIX is nil or a one line string that a `card', a `text' node or
-a `frame' shows before its title, on the same line, in a dimmer color
-than the body text and in the regular weight, for example the name
-under which the node is known elsewhere.  The `image' and `caption'
+a `frame' shows before its title, on the same line, for example the
+name under which the node is known elsewhere.  The prefix takes the
+bold look of a title, and the title after it is in a dimmer color than
+the body text, the regular weight and a smaller size, and wraps to a
+second line, which ends with an ellipsis when it is too long.  The `image' and `caption'
 nodes do not show it."
   id x y w h title text format kind color image tint flip data frames fps phase style footer
   title-prefix)

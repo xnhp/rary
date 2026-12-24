@@ -65,7 +65,7 @@ An image element is one U+FFFC character, as in the module."
   (let ((m (rary-text-org-to-markup rary-text--demo-org)))
     (should (rary-text-test--valid-p m))
     (should (string-prefix-p "<span size=\"x-large\"><b>Org node</b></span>\n" m))
-    (should (string-match-p "<span size=\"x-large\"><b><span foreground=\"#[0-9a-f]+\">TODO</span> Plan the board</b></span> <span [^>]+>:work:demo:</span>" m))
+    (should (string-match-p "<span size=\"x-large\"><b><span foreground=\"#[0-9a-f]+\"[^>]*>TODO</span> Plan the board</b></span> <span [^>]+>:work:demo:</span>" m))
     (should (string-match-p "<span size=\"large\"><b><span [^>]+>DONE</span> Lists</b>" m))
     (dolist (s '("<b>bold</b>" "<i>italic</i>" "<u>underline</u>" "<s>strike</s>"
                  "<tt>code</tt>" "<tt>verbatim</tt>" "a &lt; b &amp; c &gt; d"
@@ -184,6 +184,69 @@ An image element is one U+FFFC character, as in the module."
                do (should (equal (substring plain start end) shown))
                do (should (equal target want)))))
   (should-not (rary-text-links "[[x]]" 'plain)))
+
+(ert-deftest rary-text-test-export-snippets ()
+  ;; Valid Pango markup goes into the output as it is.
+  (should (equal (rary-text-org-to-markup
+                  "A @@pango:<span foreground=\"#ff0000\" weight=\"bold\">TODO</span>@@ card")
+                 "A <span foreground=\"#ff0000\" weight=\"bold\">TODO</span> card"))
+  (should (equal (rary-text-org-to-markup "* Head @@pango:<i>x</i>@@")
+                 "<span size=\"x-large\"><b>Head <i>x</i></b></span>"))
+  (should (equal (rary-text-org-to-markup "@@pango:<span color='red' size=\"small\">r</span>@@")
+                 "<span color='red' size=\"small\">r</span>"))
+  ;; Not valid, another backend, another case of the backend: dropped.
+  (dolist (s '("<b>x" "<b>x</i>" "x</b>" "<img src=\"a.png\"/>" "<b/>" "<b class=\"c\">x</b>"
+               "<span foo=\"1\">x</span>" "<span color=\"#12\">x</span>"
+               "<span color=\"nocolor\">x</span>" "<span weight=\"bold\" weight=\"bold\">x</span>"
+               "<span weight=bold>x</span>" "a & b" "&nbsp;" "&#0;" "a\1b"))
+    (should (equal (rary-text-org-to-markup (format "a @@pango:%s@@ b" s)) "a  b")))
+  (should (equal (rary-text-org-to-markup "a @@html:<b>x</b>@@ @@PANGO:<b>x</b>@@ b") "a   b"))
+  ;; No closing @@: text.
+  (should (equal (rary-text-org-to-markup "a @@pango:<b>x</b>") "a @@pango:&lt;b&gt;x&lt;/b&gt;"))
+  ;; Markdown has no export snippets.
+  (should (equal (rary-text-markdown-to-markup "@@pango:<b>x</b>@@")
+                 "@@pango:&lt;b&gt;x&lt;/b&gt;@@"))
+  ;; A snippet counts the characters that it shows: the link after it
+  ;; keeps its place in the plain text.
+  (let* ((text "@@pango:<b>x &amp; &lt;</b>@@ [[https://a.org][Site]] @@pango:<i>é</i>@@ [[b][B]]")
+         (plain (rary-text-test--plain (car (rary-text--convert text 'org))))
+         (links (rary-text-links text 'org)))
+    (should (equal (mapcar (lambda (l) (substring plain (nth 0 l) (nth 1 l))) links)
+                   '("Site" "B")))
+    (should (equal (car links) '(6 10 "https://a.org"))))
+  (should (= (rary-text--pango-length "<span font=\"Sans 9\">a&apos;b</span>&quot;&#38;&#x3c;") 6)))
+
+(ert-deftest rary-text-test-todo-keyword-faces ()
+  (let ((org-todo-keyword-faces '(("WAIT" . "#aa00ff")
+                                  ("NEXT" :foreground "#112233" :weight bold)
+                                  ("HOLD" . rary-text-test-hold)
+                                  ("KILL" :inherit rary-text-test-hold)
+                                  ("ODD" . (:background "#000000"))))
+        (org-todo-keywords-1 '("WAIT" "NEXT" "HOLD" "KILL" "ODD")))
+    (make-face 'rary-text-test-hold)
+    (set-face-attribute 'rary-text-test-hold nil :foreground "#00aa00")
+    (clrhash rary-text--todo-tags)
+    (unwind-protect
+        (progn
+          ;; A color string, a face plist, a face, a plist that inherits a face.
+          (should (string-match-p "\\`<span foreground=\"#aa00ff\"[^>]*>WAIT</span>\\'"
+                                  (rary-text-todo-markup "WAIT")))
+          (should (equal (rary-text-todo-markup "NEXT")
+                         "<span foreground=\"#112233\" weight=\"bold\">NEXT</span>"))
+          (should (equal (rary-text-todo-markup "HOLD") "<span foreground=\"#00aa00\">HOLD</span>"))
+          (should (equal (rary-text-todo-markup "KILL") "<span foreground=\"#00aa00\">KILL</span>"))
+          ;; Without a foreground in the face: the color of `org-todo'.
+          (should (string-match-p (regexp-quote (substring (rary-text-todo-markup "TODO") 0 25))
+                                  (rary-text-todo-markup "ODD")))
+          (should (string-search "<span foreground=\"#112233\" weight=\"bold\">NEXT</span> Go"
+                                 (rary-text-org-to-markup "* NEXT Go")))
+          ;; A change of `org-todo-keyword-faces' gives a new tag.
+          (let ((org-todo-keyword-faces '(("NEXT" . "#445566"))))
+            (should (string-search "\"#445566\"" (rary-text-todo-markup "NEXT"))))
+          ;; A theme change clears the tags.
+          (rary-text--theme-changed)
+          (should (= (hash-table-count rary-text--todo-tags) 0)))
+      (clrhash rary-text--todo-tags))))
 
 (ert-deftest rary-text-test-refused-links ()
   (dolist (target '("elisp:(kill-emacs)" "shell:rm -rf /tmp/x" "foo:bar" "help:car"))

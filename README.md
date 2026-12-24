@@ -1470,6 +1470,27 @@ formats.
   image links (see [Images in cards](#images-in-cards)), source and
   example blocks, fixed-width lines, quotes, tables, horizontal rules.
   Hidden: comments, keywords, drawers, planning lines.
+- A TODO keyword of a heading has the color of its face in Org,
+  `org-get-todo-face`, so `org-todo-keyword-faces` applies: a color
+  string, a face or a face plist (`:foreground`, `:inherit`), and a
+  bold weight when the face is bold. A face without a color gives the
+  color of `org-todo`, or `org-done` for a done keyword.
+  `(rary-text-todo-markup KEYWORD)` returns that markup, for example
+  for an export snippet.
+- An Org export snippet `@@pango:MARKUP@@` puts the Pango markup MARKUP
+  into the node as it is, for example a colored word:
+
+  ```org
+  @@pango:<span foreground="#dc2626" weight="bold">TODO</span>@@ Plan the board
+  ```
+
+  The MARKUP must pass a conservative check, else the node drops the
+  snippet: the tags `b`, `big`, `i`, `s`, `small`, `sub`, `sup`, `tt`,
+  `u` and `span`, balanced, attributes only on `span` (the usual
+  Pango ones, each once, colors as `#rgb`, `#rrggbb`, `#rrrrggggbbbb`
+  or a color name), the entities of XML, no `<img/>`. As in the Org
+  export, a snippet of another backend (`@@html:...@@`) shows nothing.
+  The backend name is case sensitive. Markdown has no snippets.
 
 Not supported: LaTeX, footnotes, Markdown reference links, setext
 headings and raw HTML (shown as text), emphasis across two lines. The

@@ -117,12 +117,69 @@ Use the `org-block' face, else a derivation of the `default' face."
               (list :link (format "<span foreground=\"%s\" underline=\"single\">"
                                   (rary-text--face-color 'link :foreground (plist-get fb :link)))
                     :code (format "<span background=\"%s\"><tt>" (rary-text--code-background))
-                    :todo (format "<span foreground=\"%s\">"
-                                  (rary-text--face-color 'org-todo :foreground (plist-get fb :todo)))
-                    :done (format "<span foreground=\"%s\">"
-                                  (rary-text--face-color 'org-done :foreground (plist-get fb :done)))
                     :dim (format "<span foreground=\"%s\" weight=\"normal\">"
                                  (rary-text--face-color 'shadow :foreground (plist-get fb :dim))))))))
+
+(defvar rary-text--todo-tags (make-hash-table :test #'equal)
+  "Opening tags of TODO keywords by (KEYWORD FACE).
+`rary-text--theme-changed' clears it.")
+
+(defun rary-text--face-attr (face attr)
+  "Return the attribute ATTR of FACE after its inheritance, or nil.
+FACE is a face symbol, a face plist or a list of them, as the values
+of `org-todo-keyword-faces'.  The first face in a list that has ATTR
+gives it."
+  (cond ((null face) nil)
+        ((symbolp face)
+         (and (facep face)
+              (let ((v (face-attribute face attr nil t)))
+                (and (not (eq v 'unspecified)) v))))
+        ((keywordp (car-safe face))
+         (let ((v (plist-get face attr)))
+           (if (and v (not (eq v 'unspecified)))
+               v
+             (rary-text--face-attr (plist-get face :inherit) attr))))
+        ((consp face) (cl-some (lambda (f) (rary-text--face-attr f attr)) face))))
+
+(defun rary-text--hex (color)
+  "Return COLOR as #rrggbb, or nil.
+A #rrggbb COLOR needs no graphic display, a color name does."
+  (cond ((not (stringp color)) nil)
+        ((string-match-p "\\`#[[:xdigit:]]\\{6\\}\\'" color) (downcase color))
+        ((display-graphic-p)
+         (let ((rgb (color-name-to-rgb color)))
+           (and rgb (apply #'color-rgb-to-hex (append rgb '(2))))))))
+
+(defun rary-text--todo-tag (keyword)
+  "Return the opening span tag of the TODO KEYWORD of a heading.
+The face is the one of Org, `org-get-todo-face', which honours
+`org-todo-keyword-faces'.  The tag has its foreground and, when the
+face is bold, a bold weight.  Without a color in the face, the color
+of `org-todo' or `org-done' as before."
+  (let* ((done (member keyword (cons "DONE" (bound-and-true-p org-done-keywords))))
+         (face (if (fboundp 'org-get-todo-face) (org-get-todo-face keyword) 'org-todo))
+         ;; Out of an Org buffer, `org-done-keywords' is empty.
+         (face (if (and done (eq face 'org-todo)) 'org-done face))
+         (key (list keyword face)))
+    (or (gethash key rary-text--todo-tags)
+        (puthash
+         key
+         (let* ((k (if done :done :todo))
+                (fg (or (rary-text--hex (rary-text--face-attr face :foreground))
+                        (rary-text--face-color (if done 'org-done 'org-todo) :foreground
+                                               (plist-get rary-text--fallback-colors k))))
+                (weight (rary-text--face-attr face :weight)))
+           (format "<span foreground=\"%s\"%s>" fg
+                   (if (memq weight '(semi-bold bold extra-bold ultra-bold heavy black))
+                       " weight=\"bold\""
+                     "")))
+         rary-text--todo-tags))))
+
+(defun rary-text-todo-markup (keyword)
+  "Return the Pango markup of the TODO KEYWORD in the color of Org.
+Org headings of org nodes show their keyword so.  A client can put it
+into an Org text with an export snippet @@pango:MARKUP@@."
+  (concat (rary-text--todo-tag keyword) (rary-text--escape keyword) "</span>"))
 
 ;;; Converter state (bound by `rary-text--convert')
 
@@ -248,11 +305,129 @@ width and a caption."
              "/>")
      1)))
 
+;;; Export snippets
+
+(defconst rary-text--pango-entity
+  "&\\(?:#\\([0-9]+\\)\\|#x\\([[:xdigit:]]+\\)\\|\\(amp\\|lt\\|gt\\|quot\\|apos\\)\\);"
+  "An entity of Pango markup.  Groups: 1 decimal, 2 hex, 3 name.")
+
+(defconst rary-text--pango-values
+  (let ((color "#\\(?:[[:xdigit:]]\\{3\\}\\|[[:xdigit:]]\\{6\\}\\|[[:xdigit:]]\\{12\\}\\)\\|[[:alnum:]]+")
+        (bool "true\\|false")
+        (alpha "[0-9]+%?"))
+    `((("font" "font_desc" "font_family" "face") . ".*")
+      (("size" "font_size")
+       . ,(concat "[0-9]+\\|[0-9]+\\(?:\\.[0-9]+\\)?pt\\|xx-small\\|x-small\\|small\\|medium"
+                  "\\|large\\|x-large\\|xx-large\\|smaller\\|larger"))
+      (("style" "font_style") . "normal\\|oblique\\|italic")
+      (("weight" "font_weight")
+       . "[0-9]+\\|thin\\|ultralight\\|light\\|semilight\\|book\\|normal\\|medium\\|semibold\\|bold\\|ultrabold\\|heavy\\|ultraheavy")
+      (("variant" "font_variant") . "normal\\|small-caps")
+      (("stretch" "font_stretch")
+       . "ultracondensed\\|extracondensed\\|condensed\\|semicondensed\\|normal\\|semiexpanded\\|expanded\\|extraexpanded\\|ultraexpanded")
+      (("foreground" "fgcolor" "color" "background" "bgcolor"
+        "underline_color" "strikethrough_color" "overline_color")
+       . ,color)
+      (("alpha" "fgalpha" "bgalpha") . ,alpha)
+      (("underline") . "none\\|single\\|double\\|low\\|error")
+      (("overline") . "none\\|single")
+      (("strikethrough" "fallback" "allow_breaks" "insert_hyphens") . ,bool)
+      (("rise" "letter_spacing") . "-?[0-9]+")
+      (("lang") . "[[:alpha:]][[:alnum:]_-]*")))
+  "The span attributes that `rary-text--pango-length' accepts.
+Each element is (NAMES . VALUE-REGEXP).")
+
+(defun rary-text--pango-decode (s)
+  "Return S with its entities decoded, or nil when one is not valid.
+A character reference must be a character of XML."
+  (let ((ok t))
+    (setq s (replace-regexp-in-string
+             "&[^;]*;?"
+             (lambda (m)
+               (save-match-data
+               (if (not (string-match (concat "\\`" rary-text--pango-entity "\\'") m))
+                   (progn (setq ok nil) "")
+                 (let ((c (cond ((match-beginning 1) (string-to-number (match-string 1 m)))
+                                ((match-beginning 2) (string-to-number (match-string 2 m) 16)))))
+                   (cond ((null c)
+                          (pcase (match-string 3 m)
+                            ("amp" "&") ("lt" "<") ("gt" ">") ("quot" "\"") (_ "'")))
+                         ((or (memq c '(9 10 13))
+                              (<= #x20 c #xd7ff) (<= #xe000 c #xfffd) (<= #x10000 c #x10ffff))
+                          (string c))
+                         (t (setq ok nil) ""))))))
+             s t t))
+    (and ok s)))
+
+(defun rary-text--pango-attrs-p (attrs)
+  "Return non-nil when ATTRS, the text after the name of a span tag, are valid."
+  (let ((pos 0) (seen nil) (ok t))
+    (while (and ok (< pos (length attrs)))
+      (if (not (string-match "[ \t\n]+\\([a-z_]+\\)=\\(?:\"\\([^\"<]*\\)\"\\|'\\([^'<]*\\)'\\)\\|[ \t\n]+\\'"
+                             attrs pos))
+          (setq ok nil)
+        (setq ok (= (match-beginning 0) pos)
+              pos (match-end 0))
+        (when (and ok (match-beginning 1))
+          (let* ((name (match-string 1 attrs))
+                 (value (rary-text--pango-decode (or (match-string 2 attrs) (match-string 3 attrs))))
+                 (re (cl-loop for (names . re) in rary-text--pango-values
+                              when (member name names) return re))
+                 (case-fold-search nil))
+            (setq ok (and value re (not (member name seen))
+                          (string-match-p (concat "\\`\\(?:" re "\\)\\'") value)
+                          ;; A color name must be one that Pango knows.
+                          (or (not (string-match-p "color\\|ground\\'" name))
+                              (string-prefix-p "#" value)
+                              (member-ignore-case value (bound-and-true-p x-colors)))))
+            (push name seen)))))
+    ok))
+
+(defun rary-text--pango-length (markup)
+  "Return the count of characters that the Pango MARKUP shows, or nil.
+Nil when MARKUP is not valid by a conservative check: the tags are b,
+big, i, s, small, sub, sup, tt, u and span, balanced and nested, only
+span has attributes, from `rary-text--pango-values', each once; the
+entities are those of XML; text has no < and no control character."
+  (let ((pos 0) (n 0) (stack nil) (ok t) (case-fold-search nil))
+    (while (and ok (< pos (length markup)))
+      (cond
+       ((eq (string-match "<\\(/?\\)\\([a-z]+\\)\\([^<>]*\\)>" markup pos) pos)
+        (let ((close (equal (match-string 1 markup) "/"))
+              (tag (match-string 2 markup))
+              (attrs (match-string 3 markup)))
+          (setq pos (match-end 0)
+                ok (and (member tag '("b" "big" "i" "s" "small" "sub" "sup" "tt" "u" "span"))
+                        (if close
+                            (and (string-match-p "\\`[ \t\n]*\\'" attrs)
+                                 (equal (pop stack) tag))
+                          (push tag stack)
+                          (if (equal tag "span")
+                              (rary-text--pango-attrs-p attrs)
+                            (string-match-p "\\`[ \t\n]*\\'" attrs)))))))
+       ((eq (string-match "[^<]+" markup pos) pos)
+        (let ((text (rary-text--pango-decode (match-string 0 markup))))
+          (setq pos (match-end 0)
+                ok (and text (not (string-match-p "[\0-\b\v\f\016-\037]" text))))
+          (when ok (cl-incf n (length text)))))
+       (t (setq ok nil))))
+    (and ok (null stack) n)))
+
+(defun rary-text--snippet (backend value)
+  "Put the Org export snippet @@BACKEND:VALUE@@.
+Pass VALUE as it is for the backend pango when it is valid Pango
+markup.  Drop the snippet otherwise, as the Org export drops the
+snippets of other backends."
+  (when (equal backend "pango")
+    (let ((n (rary-text--pango-length value)))
+      (when (and n (not (equal value "")))
+        (rary-text--push value n)))))
+
 (defun rary-text--inline (s)
   "Put the line S with its inline markup.
 Groups of the inline regexp: 1 link target, 2 link text, 3 plain URL,
 4 emphasis marker, 5 emphasis body, 7 code span, 8 image mark, 9 image
-title."
+title, 10 backend and 11 value of an Org export snippet."
   (let ((start 0))
     (while (string-match rary-text--inline-re s start)
       (let ((beg (match-beginning 0))
@@ -267,7 +442,9 @@ title."
             (body-end (match-end 5))
             (code (match-string 7 s))
             (image (match-string 8 s))
-            (title (match-string 9 s)))
+            (title (match-string 9 s))
+            (backend (match-string 10 s))
+            (value (match-string 11 s)))
         (if marker
             (let ((m (assoc marker rary-text--markers)))
               (rary-text--put (substring s start marker-beg))
@@ -278,7 +455,8 @@ title."
               ;; can be the boundary before the next marker.
               (setq start (+ body-end (length marker))))
           (rary-text--put (substring s start beg))
-          (cond (code (rary-text--tag "<tt>") (rary-text--put code) (rary-text--tag "</tt>"))
+          (cond (backend (rary-text--snippet backend value))
+                (code (rary-text--tag "<tt>") (rary-text--put code) (rary-text--tag "</tt>"))
                 (url (rary-text--link url url))
                 (image (rary-text--image target (if (member text '(nil "")) title text)))
                 ((and (eq rary-text--syntax 'org) (rary-text--image-link-p target))
@@ -339,9 +517,7 @@ title."
                       (2 "<span size=\"large\"><b>")
                       (_ "<span><b>")))
     (when todo
-      (rary-text--tag (rary-text--color (if (member todo (cons "DONE" (bound-and-true-p
-                                                                       org-done-keywords)))
-                                            :done :todo)))
+      (rary-text--tag (rary-text--todo-tag todo))
       (rary-text--put todo)
       (rary-text--tag "</span>")
       (unless (equal title "") (rary-text--put " ")))
@@ -524,7 +700,8 @@ Groups: 1 indentation, 2 bullet, 3 checkbox state, 4 text."
 (defconst rary-text--syntaxes
   `((org
      ;; The link target can have the escapes of `org-link-escape'.
-     :inline ,(concat "\\[\\[\\(?1:\\(?:[^][\\]\\|\\\\\\(?:\\\\\\\\\\)*[][]\\|\\\\+[^][]\\)+\\)\\]\\(?:\\[\\(?2:[^]]+\\)\\]\\)?\\]"
+     :inline ,(concat "@@\\(?10:[-A-Za-z0-9]+\\):\\(?11:.*?\\)@@"
+                      "\\|\\[\\[\\(?1:\\(?:[^][\\]\\|\\\\\\(?:\\\\\\\\\\)*[][]\\|\\\\+[^][]\\)+\\)\\]\\(?:\\[\\(?2:[^]]+\\)\\]\\)?\\]"
                       "\\|" rary-text--url
                       "\\|" rary-text--pre "\\(?4:[*/_+~=]\\)" rary-text--body rary-text--post)
      :markers (("*" "<b>" "</b>") ("/" "<i>" "</i>") ("_" "<u>" "</u>") ("+" "<s>" "</s>")
@@ -662,6 +839,7 @@ A node in another format has no links."
 (defun rary-text--theme-changed (&rest _)
   "Compute the colors again and send the nodes of all boards again."
   (setq rary-text--colors nil)
+  (clrhash rary-text--todo-tags)
   (clrhash rary-text--cache)
   (dolist (b (rary-text--boards))
     (with-current-buffer b
